@@ -228,10 +228,14 @@ def sdk_config_from_project(doc: dict[str, Any], env: str, user_name: str = "") 
         cfg["pages_domain_id"] = e["pages_domain"]
     sdk = e["sdk"]
     cfg["skills"] = {"catalog": sdk["catalog"], "schema": sdk["schema"], "ids": list(DEFAULT_SKILL_IDS)}
+    cfg["sdk_distribution"] = "wheel"  # as the scaffold writes it, so scaffold sees the same file (vendor mode is a scaffold option)
     errors = validate_config(cfg)
     if errors:
         raise ValueError("generated sdk_config.json is invalid: " + "; ".join(errors))
-    return cfg
+    from .config import config_from_dict
+
+    # Same key order as the scaffold writes (SdkConfig field order), so scaffold finds the file unchanged.
+    return config_from_dict(cfg).to_dict()
 
 
 def de_sources_from_project(doc: dict[str, Any], env: str, user_name: str = "") -> dict[str, Any]:

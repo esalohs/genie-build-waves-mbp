@@ -79,7 +79,12 @@ __all__ = [
     "main",
 ]
 
-RUN_TOKENS = ("project_name", "domain_name", "bundle_target", "branch", "sdk_version")
+RUN_TOKENS = ("project_name", "domain_name", "bundle_target", "branch", "sdk_version", "dev_name_prefix", "build_root")
+# Bundle targets deployed in development mode: resource names get "[dev <short_name>] " and
+# schemas "dev_<short_name>_" (same rule as setup_project.DEV_MODE_TARGETS).
+_DEV_MODE_TARGETS = frozenset({"dev"})
+# Written by `wtw-agentic-de init` when data engineering is on; its presence selects templates/run-de/.
+DE_SOURCES_FILE = Path("docs/plans/de_sources.json")
 WHEEL_PREREQ_ID = "P-wheel"
 _PROTECTED_BRANCHES = ("main", "master")
 _TOKEN_RE = re.compile(r"\{\{\s*(" + "|".join(RUN_TOKENS) + r")\s*\}\}")
@@ -102,6 +107,9 @@ DOCS_DIRS = (
     "tuning",
     "sessions",
 )
+
+# Extra docs folders for the data engineering waves (templates/run-de/).
+DE_DOCS_DIRS = ("scope", "joins", "reconciliation", "design")
 
 # Never copied from the templates and never written in the project.
 PROTECTED_DIRS = frozenset({".databricks", ".rendered"})
@@ -267,6 +275,49 @@ def _iter_files(root: Path) -> Iterator[Path]:
             yield p
 
 
+def user_short_name(user_name: str) -> str:
+    """Short name bundles use in development mode: the part before ``@``, lowercased, non-alphanumerics -> ``_``."""
+    short = re.sub(r"[^a-z0-9]", "_", user_name.split("@", 1)[0].strip().lower())
+    if not short:
+        raise ValueError("user_name is required for the development-mode name prefix")
+    return short
+
+
+def merge_de_manifest(base: bytes, overlay: bytes) -> bytes:
+    """Merge the rendered ``templates/run-de/waves.json`` overlay with the rendered base run kit manifest.
+
+    The overlay's ``$merge`` block says which base waves to drop, after which overlay wave to
+    insert the remaining base waves, and text to append to base session scopes. Top-level fields
+    come from the overlay; the base ``authorization_policy`` is kept when the overlay has none.
+    """
+    b = json.loads(base.decode("utf-8"))
+    o = json.loads(overlay.decode("utf-8"))
+    spec = o.pop("$merge", None) or {}
+    drop = {str(w) for w in spec.get("drop_base_waves") or []}
+    after = str(spec.get("insert_base_after") or "")
+    appends = spec.get("scope_append") or {}
+    base_waves = [w for w in b.get("waves") or [] if str(w.get("wave_id")) not in drop]
+    for w in base_waves:
+        for s in w.get("sessions") or []:
+            extra = appends.get(str(s.get("session_id")))
+            if extra:
+                s["scope"] = (s.get("scope") or "").rstrip() + extra
+    ids = [str(w.get("wave_id")) for w in o.get("waves") or []]
+    if after not in ids:
+        raise ValueError(f"run-de waves.json: insert_base_after '{after}' is not an overlay wave")
+    cut = ids.index(after) + 1
+    o["waves"] = o["waves"][:cut] + base_waves + o["waves"][cut:]
+    if "authorization_policy" in b and "authorization_policy" not in o:
+        o["authorization_policy"] = b["authorization_policy"]
+    seen: set[str] = set()
+    for w in o["waves"]:
+        wid = str(w.get("wave_id"))
+        if wid in seen:
+            raise ValueError(f"run-de waves.json: wave '{wid}' is in both the overlay and the base")
+        seen.add(wid)
+    return (json.dumps(o, indent=2) + "\n").encode("utf-8")
+
+
 def _drop_wheel_prereq(data: bytes) -> bytes:
     """Remove the SDK-wheel ``manual_prereqs`` entry from a rendered run-kit manifest (vendor mode)."""
     m = json.loads(data.decode("utf-8"))
@@ -323,11 +374,14 @@ def skills_memory_section(skills: dict[str, Any], sdk_version: str | None = None
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _plan(sdk_root: Path, cfg: SdkConfig, values: dict[str, str], vendor: bool = False) -> list[tuple[Path, bytes]]:
+def _plan(
+    sdk_root: Path, cfg: SdkConfig, values: dict[str, str], vendor: bool = False, data_engineering: bool = False
+) -> list[tuple[Path, bytes]]:
     """Return ``(relative destination, content)`` for every file to scaffold."""
     templates = sdk_root / "templates"
     pkg = _package_dir(sdk_root)
-    missing = [str(p) for p in (templates / "run",) if not p.is_dir()]
+    kits = (templates / "run", templates / "run-de") if data_engineering else (templates / "run",)
+    missing = [str(p) for p in kits if not p.is_dir()]
     missing += [str(templates / s) for s, _ in _BUNDLES if not (templates / s).is_dir()]
     if missing:
         raise FileNotFoundError(f"sdk_root '{sdk_root}' is missing: {', '.join(missing)}")
@@ -350,18 +404,32 @@ def _plan(sdk_root: Path, cfg: SdkConfig, values: dict[str, str], vendor: bool =
         out.append((_AGENTS_KEEP, b""))
 
     run = templates / "run"
+    run_de = templates / "run-de"
+    plans: dict[Path, bytes] = {}  # ordered: base run kit first, data engineering files replace same names
     for name in _RUN_TO_PLANS:
         p = run / name
         if p.is_dir():
             for f in _iter_files(p):
-                out.append((Path("docs/plans") / f.relative_to(run), _render_bytes(f.read_bytes(), values)))
+                plans[Path("docs/plans") / f.relative_to(run)] = _render_bytes(f.read_bytes(), values)
         elif p.is_file():
-            content = _render_bytes(p.read_bytes(), values)
-            if vendor and name == "waves.json":
-                content = _drop_wheel_prereq(content)
-            out.append((Path("docs/plans") / name, content))
+            plans[Path("docs/plans") / name] = _render_bytes(p.read_bytes(), values)
         else:
             raise FileNotFoundError(f"run kit file missing: {p}")
+    if data_engineering:
+        overlay = run_de / "waves.json"
+        if not overlay.is_file():
+            raise FileNotFoundError(f"run kit file missing: {overlay}")
+        manifest = Path("docs/plans/waves.json")
+        plans[manifest] = merge_de_manifest(plans[manifest], _render_bytes(overlay.read_bytes(), values))
+        for f in _iter_files(run_de):
+            rel = f.relative_to(run_de)
+            if rel == Path("waves.json"):
+                continue
+            plans[Path("docs/plans") / rel] = _render_bytes(f.read_bytes(), values)
+    if vendor:
+        manifest = Path("docs/plans/waves.json")
+        plans[manifest] = _drop_wheel_prereq(plans[manifest])
+    out.extend(plans.items())
     memory = run / "PROJECT_MEMORY.md"
     if not memory.is_file():
         raise FileNotFoundError(f"run kit file missing: {memory}")
@@ -379,7 +447,7 @@ def _plan(sdk_root: Path, cfg: SdkConfig, values: dict[str, str], vendor: bool =
     out.append((Path("sdk_config.json"), config_text.encode("utf-8")))
     out.append((Path(".gitignore"), PROJECT_GITIGNORE.encode("utf-8")))
 
-    for d in DOCS_DIRS:
+    for d in DOCS_DIRS + (DE_DOCS_DIRS if data_engineering else ()):
         out.append((Path("docs") / d / ".gitkeep", b""))
 
     # Later entries never silently replace earlier ones.
@@ -401,6 +469,9 @@ def scaffold_project(
     bundle_target: str = "dev",
     branch: str | None = None,
     vendor: bool = False,
+    data_engineering: bool | None = None,
+    user_name: str = "",
+    build_root: str | None = None,
 ) -> ScaffoldReport:
     """Create (or complete) a run project in ``target_dir`` from ``sdk_root``.
 
@@ -412,6 +483,12 @@ def scaffold_project(
     the build feature branch written to the run kit's top-level ``branch``
     (default ``genie-build-<project_name>``; ``main``/``master`` raise
     ``ValueError``).
+
+    ``data_engineering`` selects the data engineering run kit (``templates/run-de/`` merged with
+    ``templates/run/``); ``None`` (default) turns it on when ``docs/plans/de_sources.json`` exists
+    in ``target_dir`` (written by ``wtw-agentic-de init``). It needs ``user_name`` in a
+    development-mode target (the pipeline's deployed name gets ``[dev <short_name>] ``) and
+    ``build_root``, the project's absolute workspace path (default: ``target_dir`` resolved).
     """
     c = cfg if isinstance(cfg, SdkConfig) else config_from_dict(cfg)
     c = replace(c, sdk_distribution="vendored" if vendor else "wheel")
@@ -428,9 +505,21 @@ def scaffold_project(
         "branch": branch_name,
         "sdk_version": _sdk_version(sdk),
     }
+    de = (target / DE_SOURCES_FILE).is_file() if data_engineering is None else bool(data_engineering)
+    if de:
+        if bundle_target in _DEV_MODE_TARGETS:
+            if not user_name:
+                raise ValueError(
+                    f"data engineering in bundle target '{bundle_target}' needs user_name (--user-name): "
+                    "the pipeline's deployed name gets the [dev <short_name>] prefix"
+                )
+            values["dev_name_prefix"] = f"[dev {user_short_name(user_name)}] "
+        else:
+            values["dev_name_prefix"] = ""
+        values["build_root"] = (build_root or target.resolve().as_posix()).rstrip("/")
     report = ScaffoldReport(target_dir=str(target))
 
-    for rel, content in _plan(sdk, c, values, vendor=vendor):
+    for rel, content in _plan(sdk, c, values, vendor=vendor, data_engineering=de):
         if _is_protected(rel):  # defensive: the plan never yields these
             continue
         dst = target / rel
@@ -474,6 +563,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="copy the SDK modules the notebooks import into the project (opt-in; default installs the wheel)",
     )
+    de = parser.add_mutually_exclusive_group()
+    de.add_argument("--data-engineering", dest="data_engineering", action="store_true", default=None,
+                    help="use the data engineering run kit (default: on when docs/plans/de_sources.json exists)")
+    de.add_argument("--no-data-engineering", dest="data_engineering", action="store_false")
+    parser.add_argument("--user-name", default="", help="your user name (data engineering, dev target: pipeline name prefix)")
+    parser.add_argument("--build-root", default=None, help="project's absolute workspace path (default: --target resolved)")
     args = parser.parse_args(argv)
     try:
         cfg = load_config(args.config)
@@ -486,6 +581,9 @@ def main(argv: list[str] | None = None) -> int:
             bundle_target=args.bundle_target,
             branch=args.branch,
             vendor=args.vendor,
+            data_engineering=args.data_engineering,
+            user_name=args.user_name,
+            build_root=args.build_root,
         )
     except (ValueError, FileNotFoundError) as e:
         print(f"scaffold: {e}", file=sys.stderr)

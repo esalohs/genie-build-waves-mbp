@@ -4,6 +4,8 @@ Status: draft for review, 2026-12-14. Selected by `project.yaml` `data_engineeri
 
 CLI: `wtw-agentic-de` (see "CLI name" in `project-yaml.md`).
 
+Implemented: `templates/run-de/` (`waves.json` overlay merged with `templates/run/waves.json` by the scaffold, plans 01 and 20-28, G, `INDEX.md`). The scaffold uses it when `docs/plans/de_sources.json` exists (written by `wtw-agentic-de init`) or with `--data-engineering`; it needs `--user-name` in a dev target (pipeline name `[dev <short_name>] <project>_pipeline`) and `--build-root` (the project's workspace path). `examples/de-waves.draft.json` is the superseded draft.
+
 ## Data layout
 
 Sources are already Delta tables (tables, schemas or catalogs in `project.yaml`); the build does not ingest. One pipeline writes the `project.yaml` destination catalog in two layers:

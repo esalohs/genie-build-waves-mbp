@@ -1,0 +1,203 @@
+{
+  "$merge": {
+    "base_manifest": "run/waves.json",
+    "drop_base_waves": ["0", "1"],
+    "insert_base_after": "d8",
+    "scope_append": {
+      "05": " Data engineering is on: design on the published tables (sdk_config.json source_schemas), using docs/data_profiles/published/ and reviews/decisions.yaml, not the profiles of the original sources."
+    }
+  },
+  "version": 1,
+  "description": "Genie Ontology run for {{project_name}} (domain {{domain_name}}) with data engineering: inputs, discovery and scope, profiling and join proofs, design review (Gate 1), pipeline authoring and converge, reconciliation (Gate 2), semantic layer on the published tables, acceptance review (Gate 3). Rendered by genie_ontology_modeled_knowledge_sdk.scaffold from templates/run-de/ merged with templates/run/waves.json.",
+  "workflow": {"mode": "hybrid"},
+  "branch": "{{branch}}",
+  "bundle_target": "{{bundle_target}}",
+  "status_dir": ".build-status",
+  "plans_dir": "docs/plans",
+  "sessions_dir": "docs/sessions",
+  "context_files": ["sdk_config.json", "PROJECT_MEMORY.md", "docs/inputs_report.md", "docs/plans/de_sources.json", "reviews/decisions.yaml"],
+  "runtime_targets": {
+    "de_pipeline": {
+      "type": "pipeline",
+      "name": "{{dev_name_prefix}}{{project_name}}_pipeline",
+      "resource_key": "de_pipeline",
+      "bundle_root": "{{build_root}}/data-pipelines",
+      "bundle_target": "{{bundle_target}}",
+      "deploy_commands": ["bundle deploy --target {{bundle_target}}", "bundle run de_pipeline --target {{bundle_target}}"],
+      "stability": {"soak_minutes": 0, "max_failed_records": 0}
+    }
+  },
+  "waves": [
+    {
+      "wave_id": "d0",
+      "name": "Inputs check (schemas and catalogs expanded, controls readable)",
+      "gate": [
+        "All session status files have status pass",
+        "docs/inputs_report.md lists every table found under the project.yaml sources (tables, schemas and catalogs), readable by the run-as user, plus each reconciliation control path"
+      ],
+      "sessions": [
+        {"session_id": "01", "title": "Inputs check", "plan_file": "plans/01_inputs_check.md", "mode": "edit", "allow_execute": true,
+         "scope": "Plan 01 (data engineering version): expand the docs/plans/de_sources.json sources to tables, check read access, check each reconciliation control path and that the destination transform and published schemas exist or can be created. Read-only SQL. No Git commands.",
+         "owned_paths": ["docs/inputs_report.md"]}
+      ]
+    },
+    {
+      "wave_id": "d1",
+      "name": "Discovery and scope proposal (parallel)",
+      "concurrency": 4,
+      "continuation_passes": 2,
+      "gate": [
+        "All session status files have status pass",
+        "docs/research/ has 01-04 research docs plus 05_domain_subdomain_proposal.md, each with at least one URL",
+        "docs/semantics/ has at least one glossary term file and genie_ontology_modeled_knowledge_sdk.pages.parse_glossary('docs/semantics') parses all of them without error",
+        "docs/context/00_source_inventory.md exists (it may state 'no supplemental inputs provided')",
+        "docs/scope/proposed_scope.md lists every table in docs/inputs_report.md as include or exclude with a reason, grouped by source system",
+        "docs/reconciliation/controls/ has one profile per project.yaml control (or states 'no controls declared')"
+      ],
+      "sessions": [
+        {"session_id": "02", "title": "Domain research", "plan_file": "plans/02_domain_research.md", "mode": "edit",
+         "scope": "Plan 02 as written.", "owned_paths": ["docs/research/**", "docs/semantics/**"], "depends_on": ["01"]},
+        {"session_id": "03", "title": "Supplemental context", "plan_file": "plans/03_supplemental_context.md", "mode": "edit",
+         "scope": "Plan 03 as written.", "owned_paths": ["docs/context/**"], "depends_on": ["01"]},
+        {"session_id": "20", "title": "Source inventory and scope proposal", "plan_file": "plans/20_source_scope.md", "mode": "edit", "allow_execute": true,
+         "scope": "Plan 20: profile table metadata for every table in docs/inputs_report.md and propose include/exclude per table against the request, by source system. Read-only SQL. No Git commands.",
+         "owned_paths": ["docs/scope/**"], "depends_on": ["01"]},
+        {"session_id": "21", "title": "Reconciliation control profiling", "plan_file": "plans/21_control_profiling.md", "mode": "edit", "allow_execute": true,
+         "scope": "Plan 21: profile each reconciliation control (keys, measures, totals, as_of) and map its keys to source identifiers. Read-only. No Git commands.",
+         "owned_paths": ["docs/reconciliation/controls/**"], "depends_on": ["01"]}
+      ]
+    },
+    {
+      "wave_id": "d2",
+      "name": "Deep profiling and cross-system join proofs (parallel)",
+      "concurrency": 2,
+      "continuation_passes": 2,
+      "gate": [
+        "All session status files have status pass",
+        "docs/data_profiles/ has one profile per included table in docs/scope/proposed_scope.md plus data_model_summary.md, whose join table has a verified_cardinality for every row",
+        "docs/joins/join_proofs.md has, for every candidate join between source systems, the keys, cardinality, match and orphan rates and the SQL that produced them"
+      ],
+      "sessions": [
+        {"session_id": "04", "title": "Deep EDA", "plan_file": "plans/04_deep_eda.md", "mode": "edit", "allow_execute": true,
+         "scope": "Plan 04, on the tables marked include in docs/scope/proposed_scope.md. Read-only SQL. No Git commands.", "owned_paths": ["docs/data_profiles/**"], "exclude_paths": ["docs/data_profiles/published/**"], "depends_on": ["20"]},
+        {"session_id": "22", "title": "Cross-system join proofs", "plan_file": "plans/22_join_proofs.md", "mode": "edit", "allow_execute": true,
+         "scope": "Plan 22: prove every join between included tables of different source systems, with the SQL. Read-only SQL. No Git commands.",
+         "owned_paths": ["docs/joins/**"], "depends_on": ["20", "21"]}
+      ]
+    },
+    {
+      "wave_id": "d3",
+      "name": "Design review package (Gate 1)",
+      "gate": [
+        "All session status files have status pass",
+        "docs/design/pipeline_design.md proposes the transform tables (cleaning, dedup and matching rules, data quality expectations, quarantine) and the published tables (grain, keys, measures), and for each authoritative control which rule reproduces it within tolerance",
+        "reviews/gate1-design/round-<n>/questions.yaml validates against review_questions.schema.json with every answer null, includes the table scope as a confirm_list, and every evidence anchor exists in the round's README.md"
+      ],
+      "sessions": [
+        {"session_id": "23", "title": "Design and Gate 1 review package", "plan_file": "plans/23_design_package.md", "mode": "edit", "allow_execute": true,
+         "scope": "Plan 23: write the pipeline design and reviews/gate1-design/round-<n>/ (README.md, questions.yaml). Round n = 1 + the highest existing round; read earlier rounds' answers first. Read-only SQL. No Git commands.",
+         "owned_paths": ["docs/design/pipeline/**", "docs/design/pipeline_design.md", "reviews/gate1-design/**"], "depends_on": ["04", "22"]}
+      ]
+    },
+    {
+      "wave_id": "d4",
+      "name": "Record Gate 1 (stops here until signed off)",
+      "gate": [
+        "All session status files have status pass",
+        "reviews/decisions.yaml has an entry for every answered question in the latest reviews/gate1-design round, and validates against decisions.schema.json"
+      ],
+      "sessions": [
+        {"session_id": "G1", "title": "Record Gate 1 answers", "plan_file": "plans/G_record_gate.md", "mode": "edit",
+         "scope": "Plan G for reviews/gate1-design: if the latest round is incomplete or sign_off.approve is not true, end blocked with 'awaiting Gate 1 review' and change nothing; otherwise append its answers to reviews/decisions.yaml. No Git commands.",
+         "owned_paths": ["reviews/decisions.yaml"], "depends_on": ["23"]}
+      ]
+    },
+    {
+      "wave_id": "d5",
+      "name": "Pipeline authoring",
+      "gate": [
+        "All session status files have status pass",
+        "data-pipelines/ is a bundle with one pipeline (resource key de_pipeline, name {{project_name}}_pipeline) defining every table in docs/design/pipeline_design.md, writing transform tables to the destination transform schema and published tables to the published schema, with expectations for every rule the design names",
+        "bundle validate --strict --target {{bundle_target}} passes in data-pipelines/"
+      ],
+      "validate_bundles": [{"root": "{{build_root}}/data-pipelines", "target": "{{bundle_target}}"}],
+      "sessions": [
+        {"session_id": "24", "title": "Author the transform and published pipeline", "plan_file": "plans/24_pipeline_authoring.md", "mode": "edit",
+         "scope": "Plan 24: write the Lakeflow Spark Declarative Pipeline bundle in data-pipelines/ from docs/design/pipeline_design.md and reviews/decisions.yaml. Do not deploy. No Git commands.",
+         "owned_paths": ["data-pipelines/**"], "depends_on": ["G1"]}
+      ]
+    },
+    {
+      "wave_id": "d6",
+      "name": "Converge: pipeline runs clean in development",
+      "gate": [
+        "Session 25 status is pass with a final attempt classified stable",
+        "Every table in docs/design/pipeline_design.md exists in its designed schema (transform or published) with the designed columns and more than 0 rows, written during this run; quarantine tables may be empty"
+      ],
+      "runtime_gate": ["de_pipeline"],
+      "sessions": [
+        {"session_id": "25", "title": "Deploy and run the pipeline, fix until stable", "plan_file": "plans/25_pipeline_converge.md", "mode": "converge",
+         "scope": "Plan 25: deploy data-pipelines/ in development mode, run the pipeline, read update errors and expectation metrics, fix within data-pipelines/ and rerun until the update completes within budget.",
+         "owned_paths": ["data-pipelines/**"], "runtime_targets": ["de_pipeline"], "max_attempts": 5, "depends_on": ["24"]}
+      ]
+    },
+    {
+      "wave_id": "d7",
+      "name": "Reconciliation and Gate 2 review package; profile the published tables (parallel)",
+      "concurrency": 2,
+      "gate": [
+        "All session status files have status pass",
+        "docs/reconciliation/results.md has, per control, matched / mismatched / missing counts by key within tolerance, with the SQL",
+        "reviews/gate2-data/round-<n>/questions.yaml validates with every answer null and has one finding per mismatch on an authoritative control",
+        "docs/data_profiles/published/ has one profile per published table plus data_model_summary.md"
+      ],
+      "sessions": [
+        {"session_id": "26", "title": "Reconcile against controls; Gate 2 review package", "plan_file": "plans/26_reconciliation.md", "mode": "edit", "allow_execute": true,
+         "scope": "Plan 26: compare the published tables to each control by key within tolerance, explain each mismatch from the data, write docs/reconciliation/results.md and reviews/gate2-data/round-<n>/. Read-only SQL. No Git commands.",
+         "owned_paths": ["docs/reconciliation/results.md", "docs/reconciliation/mismatches/**", "reviews/gate2-data/**"], "depends_on": ["25"]},
+        {"session_id": "28", "title": "Profile the published tables for the semantic layer", "plan_file": "plans/28_profile_published.md", "mode": "edit", "allow_execute": true,
+         "scope": "Plan 28: profile the published tables (not the sources or transform) into docs/data_profiles/published/ plus data_model_summary.md, so metric view synthesis (session 05) designs on them. Read-only SQL. No Git commands.",
+         "owned_paths": ["docs/data_profiles/published/**"], "depends_on": ["25"]}
+      ]
+    },
+    {
+      "wave_id": "d8",
+      "name": "Record Gate 2 (stops here until signed off)",
+      "gate": [
+        "All session status files have status pass",
+        "reviews/decisions.yaml has an entry for every answered question in the latest reviews/gate2-data round"
+      ],
+      "sessions": [
+        {"session_id": "G2", "title": "Record Gate 2 answers", "plan_file": "plans/G_record_gate.md", "mode": "edit",
+         "scope": "Plan G for reviews/gate2-data (as G1). No Git commands.", "owned_paths": ["reviews/decisions.yaml"], "depends_on": ["26"]}
+      ]
+    },
+    {
+      "wave_id": "a1",
+      "name": "Acceptance review package (Gate 3)",
+      "gate": [
+        "All session status files have status pass",
+        "reviews/gate3-acceptance/round-<n>/questions.yaml validates with every answer null and has one question per remaining tuning failure classed ambiguity or benchmark defect, and per failed report-simulation answer"
+      ],
+      "sessions": [
+        {"session_id": "27", "title": "Gate 3 review package", "plan_file": "plans/27_acceptance_package.md", "mode": "edit",
+         "scope": "Plan 27: from docs/tuning/ and docs/evaluation/, write reviews/gate3-acceptance/round-<n>/ (what was built, remaining failures as findings or choices, questions for owners). No Git commands.",
+         "owned_paths": ["reviews/gate3-acceptance/**"], "depends_on": ["18"]}
+      ]
+    },
+    {
+      "wave_id": "a2",
+      "name": "Record Gate 3 and write the build summary",
+      "gate": [
+        "All session status files have status pass",
+        "reviews/decisions.yaml has an entry for every answered question in the latest reviews/gate3-acceptance round",
+        "docs/BUILD_SUMMARY.md links every deployed asset (pipeline, transform and published tables, metric views, Pages, Genie Agent) and every review round"
+      ],
+      "sessions": [
+        {"session_id": "G3", "title": "Record Gate 3 answers and write the build summary", "plan_file": "plans/G_record_gate.md", "mode": "edit",
+         "scope": "Plan G for reviews/gate3-acceptance, then write docs/BUILD_SUMMARY.md (friction item 17). No Git commands.",
+         "owned_paths": ["reviews/decisions.yaml", "docs/BUILD_SUMMARY.md"], "depends_on": ["27"]}
+      ]
+    }
+  ]
+}
