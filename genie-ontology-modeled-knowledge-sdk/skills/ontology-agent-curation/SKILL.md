@@ -19,7 +19,7 @@ Core principle: **the metric views carry the semantics.** Synonyms, comments, di
 
 | Input | Use it for |
 |---|---|
-| `sdk_config.json` | `domain_name`, `max_metric_views_per_agent` (default 50; agents split at 30 at most, see section 2) |
+| `sdk_config.json` | `domain_name`, `max_metric_views_per_agent` (default 30; agents split at 30 at most, see section 2) |
 | `ontology-metric-views/metric_views/manifest.json` | the metric views: `name`, `domain`, `subdomain` |
 | Registration results under `docs/registration/`, including `resolved_target.json` (`catalog`, `schema`, `warehouse_id` where the metric-views bundle registered) | which views actually registered; curate only those |
 | `docs/research/*.md` (KPI definitions, domain/subdomain proposal) | sample questions, agent names and descriptions |

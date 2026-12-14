@@ -383,6 +383,8 @@ def test_write_vars_file_outside_project(tmp_path):
     assert v["manifest_path"] == inputs["project_dir"] + "/docs/plans/waves.json"
     assert v["build_branch"] == "jd-genie-feature" and v["instance_suffix"] == "-proj"
     assert (v["skills_catalog"], v["skills_schema"]) == ("cat_a", "dev_jane_doe_ontology_sdk")
+    # The SDK schema already exists: genie-build-waves must not create it (friction item 12, B5).
+    assert v["create_skills_schema"] == "false"
     assert sp.write_vars_file(vf, inputs).action == "unchanged"
     with pytest.raises(ValueError, match="outside the project"):
         sp.write_vars_file(Path(inputs["project_dir"]) / "docs/plans/vars.json", inputs)

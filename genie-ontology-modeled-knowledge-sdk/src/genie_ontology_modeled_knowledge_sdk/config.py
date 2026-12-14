@@ -43,12 +43,17 @@ __all__ = [
     "expand_tables",
 ]
 
-DEFAULT_MAX_METRIC_VIEWS_PER_AGENT = 50
+# Matches AGENT_DATA_SOURCE_LIMIT: a higher value only triggers config_warnings (agents split at 30).
+DEFAULT_MAX_METRIC_VIEWS_PER_AGENT = 30
 # Most data sources one Genie Agent holds (= geniespace.MAX_DATA_SOURCES; kept here so
 # config does not import geniespace). plan_agents never splits above it.
 AGENT_DATA_SOURCE_LIMIT = 30
 SOURCE_KEYS = ("source_catalogs", "source_schemas", "source_tables")
 _SYSTEM_SCHEMAS = {"information_schema"}
+# Tables Lakeflow Spark Declarative Pipelines create next to their datasets; never domain sources.
+SDP_INTERNAL_TABLE_PREFIXES = ("__materialization_", "event_log_")
+# Fields that hold one identifier (a catalog or schema name on its own, never catalog.schema).
+_ONE_PART_FIELDS = ("target_catalog", "target_schema", "source_catalog_for_reads", "source_schema_for_reads")
 
 
 @lru_cache(maxsize=1)
@@ -110,6 +115,11 @@ def _split_name(name: str) -> list[str]:
     return [part.strip().strip("`") for part in name.split(".")]
 
 
+def is_sdp_internal_table(name: str) -> bool:
+    """True for pipeline-internal tables (``__materialization_*``, ``event_log_*``) by their last name part."""
+    return _split_name(name)[-1].lower().startswith(SDP_INTERNAL_TABLE_PREFIXES)
+
+
 def _name_shape_errors(key: str, names: Iterable[Any], parts: int, shape: str) -> list[str]:
     errors = []
     for i, name in enumerate(names):
@@ -150,6 +160,13 @@ def validate_config(d: Any) -> list[str]:
     schemas = d.get("source_schemas")
     if isinstance(schemas, list):
         errors += _name_shape_errors("source_schemas", schemas, 2, "catalog.schema")
+    catalogs = d.get("source_catalogs")
+    if isinstance(catalogs, list):
+        errors += _name_shape_errors("source_catalogs", catalogs, 1, "(catalog name only)")
+    for key in _ONE_PART_FIELDS:
+        value = d.get(key)
+        if isinstance(value, str) and value and len(_split_name(value)) != 1:
+            errors.append(f"{key}: '{value}' must be a single name, not a qualified name (put the catalog in its own field)")
     return errors
 
 
@@ -280,14 +297,17 @@ def expand_tables(cfg: SdkConfig | dict[str, Any], ws: Any) -> list[str]:
     ``source_tables`` are taken as given; each ``source_schemas`` entry is listed
     with ``ws.tables.list``; each ``source_catalogs`` entry is listed with
     ``ws.schemas.list`` (skipping ``information_schema``) and then
-    ``ws.tables.list``. API errors propagate; run ``check_access`` first.
+    ``ws.tables.list``. Listed tables skip pipeline internals
+    (``SDP_INTERNAL_TABLE_PREFIXES``). API errors propagate; run ``check_access`` first.
     """
     c = _as_config(cfg)
     names: set[str] = {".".join(_split_name(t)) for t in c.source_tables}
 
     def add_schema(catalog: str, schema: str) -> None:
         for t in ws.tables.list(catalog_name=catalog, schema_name=schema):
-            names.add(_table_full_name(t))
+            full = _table_full_name(t)
+            if not is_sdp_internal_table(full):  # explicit source_tables are kept as given
+                names.add(full)
 
     for full in c.source_schemas:
         catalog, schema = _split_name(full)
