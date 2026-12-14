@@ -1,0 +1,731 @@
+"""``wtw-agentic-de``: one command with subcommands (docs/design/project-yaml.md, "CLI name").
+
+New subcommands:
+
+* ``init``: ``project.yaml`` -> ``sdk_config.json``, both bundle overrides files, the
+  genie-build-waves vars file and (data engineering on) ``docs/plans/de_sources.json``.
+* ``review``: check a gate answer sheet (``reviews/<gate>/round-<n>/questions.yaml``).
+* ``build`` / ``status`` / ``continue``: start the build job, report where it stopped, and
+  resume it after a gate is signed off (Jobs repair from the resume wave).
+
+Shipped subcommands (same arguments as the old ``gos-*`` commands, which stay as aliases
+with a "renamed" notice for one release): ``check-config``, ``validate-mv``,
+``build-manifest``, ``render-agents``, ``scaffold``, ``resolve-target``, ``benchmark``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import re
+import subprocess
+import sys
+from importlib import resources
+from pathlib import Path
+from typing import Any, Callable, Iterable
+
+import jsonschema
+import yaml
+
+PROG = "wtw-agentic-de"
+
+# Shipped subcommand -> (module, function). Each function takes ``argv`` and returns an exit code.
+SHIPPED: dict[str, tuple[str, str]] = {
+    "check-config": ("genie_ontology_modeled_knowledge_sdk", "check_config_main"),
+    "validate-mv": ("genie_ontology_modeled_knowledge_sdk.mv_yaml", "main"),
+    "build-manifest": ("genie_ontology_modeled_knowledge_sdk.manifest", "main"),
+    "render-agents": ("genie_ontology_modeled_knowledge_sdk.geniespace", "main"),
+    "scaffold": ("genie_ontology_modeled_knowledge_sdk.scaffold", "main"),
+    "resolve-target": ("genie_ontology_modeled_knowledge_sdk.targets", "main"),
+    "benchmark": ("genie_ontology_modeled_knowledge_sdk.benchmark", "main"),
+}
+
+# Gate name -> (reviews folder, gate session id).
+GATES: dict[str, tuple[str, str]] = {
+    "design": ("gate1-design", "G1"),
+    "data": ("gate2-data", "G2"),
+    "acceptance": ("gate3-acceptance", "G3"),
+}
+# Wave to resume from when a gate is answered with approve: false (another round).
+REJECT_RESUME_WAVE: dict[str, str] = {"design": "d3", "data": "d5", "acceptance": "11"}
+DEFAULT_MAX_ROUNDS = 3
+DE_SOURCES_FILE = "docs/plans/de_sources.json"
+PLACEHOLDER = re.compile(r"<[^<>\s][^<>]*>|you@example\.com")
+
+
+# ---------------------------------------------------------------------------
+# Shipped commands and gos-* aliases
+# ---------------------------------------------------------------------------
+
+
+def run_shipped(name: str, argv: list[str]) -> int:
+    module, func = SHIPPED[name]
+    fn: Callable[[list[str]], int | None] = getattr(importlib.import_module(module), func)
+    return int(fn(argv) or 0)
+
+
+def _alias(name: str) -> Callable[[list[str] | None], int]:
+    def alias(argv: list[str] | None = None) -> int:
+        print(
+            f"note: gos-{name} is renamed to `{PROG} {name}`; the gos-{name} name will be removed in a later release.",
+            file=sys.stderr,
+        )
+        return run_shipped(name, list(sys.argv[1:] if argv is None else argv))
+
+    alias.__name__ = "gos_" + name.replace("-", "_")
+    return alias
+
+
+gos_check_config = _alias("check-config")
+gos_validate_mv = _alias("validate-mv")
+gos_build_manifest = _alias("build-manifest")
+gos_render_agents = _alias("render-agents")
+gos_scaffold = _alias("scaffold")
+gos_resolve_target = _alias("resolve-target")
+gos_benchmark = _alias("benchmark")
+
+
+# ---------------------------------------------------------------------------
+# Schemas
+# ---------------------------------------------------------------------------
+
+
+def load_schema(name: str) -> dict[str, Any]:
+    text = resources.files("genie_ontology_modeled_knowledge_sdk").joinpath("schemas", f"{name}.schema.json")
+    return json.loads(text.read_text(encoding="utf-8"))
+
+
+def schema_errors(doc: Any, schema_name: str) -> list[str]:
+    v = jsonschema.Draft202012Validator(load_schema(schema_name), format_checker=jsonschema.FormatChecker())
+    out = []
+    for e in sorted(v.iter_errors(doc), key=lambda e: [str(p) for p in e.absolute_path]):
+        where = "/".join(str(p) for p in e.absolute_path) or "(root)"
+        out.append(f"{where}: {e.message}")
+    return out
+
+
+def load_yaml(path: str | Path) -> Any:
+    return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+
+
+# ---------------------------------------------------------------------------
+# init: project.yaml -> generated files
+# ---------------------------------------------------------------------------
+
+
+def pick_env(doc: dict[str, Any], env: str | None) -> str:
+    envs = list((doc.get("environments") or {}).keys())
+    if env:
+        if env not in envs:
+            raise ValueError(f"environment '{env}' is not in project.yaml (have: {', '.join(envs)})")
+        return env
+    if len(envs) == 1:
+        return envs[0]
+    raise ValueError(f"project.yaml has several environments ({', '.join(envs)}): pass --env")
+
+
+def de_enabled(doc: dict[str, Any]) -> bool:
+    return bool((doc.get("data_engineering") or {}).get("enabled", False))
+
+
+def _walk_strings(node: Any, path: str = "") -> Iterable[tuple[str, str]]:
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield from _walk_strings(v, f"{path}.{k}" if path else str(k))
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from _walk_strings(v, f"{path}[{i}]")
+    elif isinstance(node, str):
+        yield path, node
+
+
+def _source_catalogs(doc: dict[str, Any]) -> list[str]:
+    cats: list[str] = []
+    for system in (doc.get("sources") or {}).get("systems") or []:
+        names = list(system.get("catalogs") or [])
+        names += [n.split(".")[0] for n in (system.get("tables") or []) + (system.get("schemas") or [])]
+        for c in names:
+            if c not in cats:
+                cats.append(c)
+    return cats
+
+
+def project_warnings(doc: dict[str, Any], env: str) -> list[str]:
+    """Warnings that do not stop init (docs/design/project-yaml.md, checks beyond the schema)."""
+    out = []
+    dst = doc["environments"][env].get("destination") or {}
+    if not de_enabled(doc) and dst.get("transform_schema"):
+        out.append(
+            "destination.transform_schema is set but data_engineering.enabled is false, "
+            "so no pipeline will run and transform_schema is ignored"
+        )
+    cats = _source_catalogs(doc)
+    if not de_enabled(doc) and len(cats) > 1:
+        out.append(
+            f"sources span {len(cats)} catalogs ({', '.join(cats)}); with data engineering off, metric views "
+            f"read one source catalog ({cats[0]}), so tables in the others are not modelled (friction item 6)"
+        )
+    for path, value in _walk_strings(doc):
+        if PLACEHOLDER.search(value):
+            out.append(f"{path}: looks like a placeholder ('{value}')")
+    return out
+
+
+def _resolve(schema: str, bundle_target: str, user_name: str) -> str:
+    from .setup_project import resolve_schema
+
+    try:
+        return resolve_schema(schema, bundle_target, user_name)
+    except ValueError as e:
+        raise ValueError(f"{e}: pass --user-name (bundle target '{bundle_target}' adds the dev_<user>_ prefix)") from e
+
+
+def sdk_config_from_project(doc: dict[str, Any], env: str, user_name: str = "") -> dict[str, Any]:
+    """The ``sdk_config.json`` values for one environment of a validated ``project.yaml``.
+
+    With data engineering on, the semantic layer reads the published schema (schema level, so
+    session 05 sees whatever the pipeline published); the original sources go to
+    ``de_sources.json`` instead.
+    """
+    from .config import validate_config
+    from .setup_project import DEFAULT_SKILL_IDS
+
+    e = doc["environments"][env]
+    p = doc["project"]
+    dst = e["destination"]
+    onto = doc.get("ontology") or {}
+    src = doc.get("sources") or {}
+    bt = e.get("bundle_target", "dev")
+    cfg: dict[str, Any] = {
+        "target_catalog": dst["catalog"],
+        "target_schema": dst["published_schema"],
+        "domain_name": p["domain_name"],
+        "domain_context": p.get("domain_context") or p.get("request") or "",
+        "warehouse_id": e["warehouse_id"],
+    }
+    if de_enabled(doc):
+        published = _resolve(dst["published_schema"], bt, user_name)
+        cfg["source_schemas"] = [f"{dst['catalog']}.{published}"]
+        cfg["source_catalog_for_reads"] = dst["catalog"]
+        cfg["source_schema_for_reads"] = published
+    else:
+        for key, field in (("tables", "source_tables"), ("schemas", "source_schemas"), ("catalogs", "source_catalogs")):
+            names: list[str] = []
+            for system in src.get("systems") or []:
+                names += [n for n in system.get(key) or [] if n not in names]
+            if names:
+                cfg[field] = names
+    if src.get("context"):
+        cfg["supplemental_volume_dirs"] = list(src["context"])
+    if src.get("dashboards"):
+        cfg["dashboard_inputs"] = list(src["dashboards"])
+    if onto.get("max_metric_views_per_agent"):
+        cfg["max_metric_views_per_agent"] = onto["max_metric_views_per_agent"]
+    if onto.get("pages_status"):
+        cfg["pages_status"] = onto["pages_status"]
+    if e.get("pages_domain"):
+        cfg["pages_domain_id"] = e["pages_domain"]
+    sdk = e["sdk"]
+    cfg["skills"] = {"catalog": sdk["catalog"], "schema": sdk["schema"], "ids": list(DEFAULT_SKILL_IDS)}
+    errors = validate_config(cfg)
+    if errors:
+        raise ValueError("generated sdk_config.json is invalid: " + "; ".join(errors))
+    return cfg
+
+
+def de_sources_from_project(doc: dict[str, Any], env: str, user_name: str = "") -> dict[str, Any]:
+    """``docs/plans/de_sources.json``: original sources, controls and destination for the data engineering waves."""
+    e = doc["environments"][env]
+    dst = e["destination"]
+    bt = e.get("bundle_target", "dev")
+    de = doc.get("data_engineering") or {}
+    root = (e.get("controls_root") or "").rstrip("/")
+    controls = []
+    for c in (de.get("reconciliation") or {}).get("controls") or []:
+        c = dict(c)
+        if root and not str(c.get("path", "")).startswith("/"):
+            c["path"] = f"{root}/{c.get('path', '')}"
+        controls.append(c)
+    return {
+        "generated_by": f"{PROG} init (do not edit; change project.yaml and rerun)",
+        "request": doc["project"].get("request", ""),
+        "systems": (doc.get("sources") or {}).get("systems") or [],
+        "controls": controls,
+        "destination": {
+            "catalog": dst["catalog"],
+            "transform_schema": _resolve(dst["transform_schema"], bt, user_name),
+            "published_schema": _resolve(dst["published_schema"], bt, user_name),
+        },
+        "pipeline_bundle_dir": de.get("pipeline_bundle_dir", "data-pipelines"),
+        "pinned_decisions": doc.get("pinned_decisions") or [],
+    }
+
+
+def project_inputs_from_project(
+    doc: dict[str, Any], env: str, project_dir: str, user_name: str = "", vars_file: str = ""
+) -> Any:
+    from . import __version__
+    from .setup_project import ProjectInputs, derive_sources
+
+    e = doc["environments"][env]
+    dst = e["destination"]
+    bt = e.get("bundle_target", "dev")
+    build = doc.get("build") or {}
+    name = doc["project"]["name"]
+    version = str((doc.get("toolkit") or {}).get("sdk_version") or __version__)
+    src_cat, src_sch = derive_sources(sdk_config_from_project(doc, env, user_name))
+    sdk = e["sdk"]
+    return ProjectInputs(
+        project_dir=project_dir,
+        catalog=dst["catalog"],
+        schema_name=dst["published_schema"],
+        warehouse_id=e["warehouse_id"],
+        readers=list(e.get("readers") or []),
+        curators=list(e.get("curators") or []),
+        source_catalog=src_cat,
+        source_schema=src_sch,
+        bundle_target=bt,
+        user_name=user_name,
+        sdk_volume_path=f"/Volumes/{sdk['catalog']}/{sdk['schema']}/sdk_wheels",
+        sdk_version=version,
+        sdk_wheel_subpath=f"releases/{version}",
+        skills_catalog=sdk["catalog"],
+        skills_schema=sdk["schema"],
+        pages_domain_id=e.get("pages_domain", ""),
+        project_name=name,
+        branch=build.get("branch") or f"genie-build-{name}",
+        instance_suffix=build.get("instance_suffix", ""),
+        vars_file=vars_file,
+    )
+
+
+def init_project(
+    config: str | Path,
+    *,
+    env: str | None = None,
+    project_dir: str | Path | None = None,
+    user_name: str = "",
+    vars_file: str | Path | None = None,
+    force: bool = False,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Validate ``project.yaml`` and write the generated files. Returns a report dict.
+
+    ``errors`` non-empty means nothing was written.
+    """
+    from .setup_project import project_overrides, write_json, write_overrides, write_vars_file, vars_file_values
+
+    doc = load_yaml(config)
+    report: dict[str, Any] = {"errors": [], "warnings": [], "files": []}
+    report["errors"] = schema_errors(doc, "project")
+    if report["errors"]:
+        return report
+    try:
+        env_name = pick_env(doc, env)
+        root = str(Path(project_dir) if project_dir else Path(config).resolve().parent)
+        report["env"] = env_name
+        report["warnings"] = project_warnings(doc, env_name)
+        cfg = sdk_config_from_project(doc, env_name, user_name)
+        de = de_sources_from_project(doc, env_name, user_name) if de_enabled(doc) else None
+        inputs = project_inputs_from_project(doc, env_name, root, user_name, str(vars_file or ""))
+    except (ValueError, KeyError) as e:
+        report["errors"] = [str(e)]
+        return report
+    if dry_run:
+        report["files"] = [{"path": f"{root}/sdk_config.json", "action": "would write", "values": cfg}]
+        if de is not None:
+            report["files"].append({"path": f"{root}/{DE_SOURCES_FILE}", "action": "would write", "values": de})
+        for bundle, values in project_overrides(inputs).items():
+            report["files"].append({"path": f"{root}/{bundle} overrides", "action": "would write", "values": values})
+        if vars_file:
+            report["files"].append({"path": str(vars_file), "action": "would write", "values": vars_file_values(inputs)})
+        return report
+    results = [write_json(Path(root) / "sdk_config.json", cfg, force=force)]
+    if de is not None:
+        results.append(write_json(Path(root) / DE_SOURCES_FILE, de, force=force))
+    results += write_overrides(root, inputs, force=force)
+    if vars_file:
+        results.append(write_vars_file(vars_file, inputs, force=force))
+    report["files"] = [r.to_dict() for r in results]
+    return report
+
+
+# ---------------------------------------------------------------------------
+# review: answer sheet completeness
+# ---------------------------------------------------------------------------
+
+
+def sheet_problems(sheet: Any) -> list[str]:
+    """What stops ``continue`` from accepting this answer sheet (empty list = complete)."""
+    errors = schema_errors(sheet, "review_questions")
+    if errors:
+        return errors
+    out = []
+    for q in sheet["questions"]:
+        qid, kind, required = q["id"], q["type"], q.get("required", True)
+        answer = q.get("answer")
+        if kind == "confirm_list":
+            missing = [i["value"] for i in q["items"] if i.get("answer") is None]
+            if missing and required:
+                out.append(f"{qid}: no include/exclude answer for {', '.join(missing)}")
+            continue
+        if answer is None or (isinstance(answer, str) and not answer.strip()):
+            if required:
+                out.append(f"{qid}: not answered")
+            continue
+        if kind == "choice":
+            if answer == "other":
+                if not (q.get("note") or "").strip():
+                    out.append(f"{qid}: answer 'other' needs a note")
+            elif answer not in q["options"]:
+                out.append(f"{qid}: answer '{answer}' is not one of the options ({', '.join(q['options'])}) or 'other'")
+        if kind == "data_gap" and answer == "provided" and not (q.get("location") or "").strip():
+            out.append(f"{qid}: answer 'provided' needs a location")
+    s = sheet["sign_off"]
+    if s.get("approve") is None:
+        out.append("sign_off.approve: set true (proceed) or false (another round)")
+    if not (s.get("answered_by") or "").strip():
+        out.append("sign_off.answered_by: not set")
+    if s.get("answered_on") is None:
+        out.append('sign_off.answered_on: not set (quoted date, e.g. "2026-12-15")')
+    return out
+
+
+def latest_round(project_dir: str | Path, gate: str) -> Path | None:
+    folder = Path(project_dir) / "reviews" / GATES[gate][0]
+    rounds = []
+    for d in folder.glob("round-*"):
+        m = re.fullmatch(r"round-(\d+)", d.name)
+        if m and (d / "questions.yaml").is_file():
+            rounds.append((int(m.group(1)), d / "questions.yaml"))
+    return max(rounds)[1] if rounds else None
+
+
+def round_count(project_dir: str | Path, gate: str) -> int:
+    folder = Path(project_dir) / "reviews" / GATES[gate][0]
+    return sum(1 for d in folder.glob("round-*") if re.fullmatch(r"round-\d+", d.name))
+
+
+def git_problems(path: str | Path) -> list[str]:
+    """The answer sheet must be committed and pushed, so the build's branch sync pulls it."""
+    p = Path(path)
+    cwd = str(p.parent)
+
+    def git(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+
+    dirty = git("status", "--porcelain", "--", p.name)
+    if dirty.returncode != 0:
+        return [f"{p}: could not check Git status ({dirty.stderr.strip() or 'not a Git repository?'})"]
+    if dirty.stdout.strip():
+        return [f"{p}: has changes that are not committed"]
+    ahead = git("rev-list", "--count", "@{u}..HEAD")
+    if ahead.returncode != 0:
+        return [f"{p}: could not compare with the remote branch ({ahead.stderr.strip()}); push it first"]
+    if ahead.stdout.strip() not in ("", "0"):
+        return [f"{p}: {ahead.stdout.strip()} commit(s) not pushed"]
+    return []
+
+
+# ---------------------------------------------------------------------------
+# build / status / continue
+# ---------------------------------------------------------------------------
+
+
+def _val(x: Any) -> str:
+    return str(getattr(x, "value", x) or "")
+
+
+def load_manifest(path: str | Path) -> dict[str, Any]:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def wave_ids(manifest: dict[str, Any]) -> list[str]:
+    return [str(w["wave_id"]) for w in manifest.get("waves") or [] if not w.get("archived")]
+
+
+def wave_of(task_key: str, waves: list[str]) -> str | None:
+    """Wave id of a build-job task key ``w<wave_id>_<...>`` (longest matching wave id)."""
+    hits = [w for w in waves if task_key.startswith(f"w{w}_")]
+    return max(hits, key=len) if hits else None
+
+
+def gate_of_wave(manifest: dict[str, Any], wave: str) -> str | None:
+    sessions = {gs: g for g, (_, gs) in GATES.items()}
+    for w in manifest.get("waves") or []:
+        if str(w["wave_id"]) == wave:
+            for s in w.get("sessions") or []:
+                if s.get("session_id") in sessions:
+                    return sessions[s["session_id"]]
+    return None
+
+
+def latest_run(ws: Any, job_id: int) -> Any | None:
+    runs = list(ws.jobs.list_runs(job_id=job_id, limit=1))
+    return ws.jobs.get_run(runs[0].run_id) if runs else None
+
+
+def stopped_wave(run: Any, waves: list[str]) -> str | None:
+    """First wave (manifest order) with a task that did not succeed or was not skipped by its own condition."""
+    bad = set()
+    for t in getattr(run, "tasks", None) or []:
+        result = _val(getattr(getattr(t, "state", None), "result_state", ""))
+        if result in ("FAILED", "TIMEDOUT", "CANCELED", "INTERNAL_ERROR", "MAXIMUM_CONCURRENT_RUNS_REACHED"):
+            w = wave_of(t.task_key, waves)
+            if w:
+                bad.add(w)
+    for w in waves:
+        if w in bad:
+            return w
+    return None
+
+
+def run_status(ws: Any, job_id: int, manifest: dict[str, Any], project_dir: str | Path) -> dict[str, Any]:
+    run = latest_run(ws, job_id)
+    if run is None:
+        return {"state": "no runs", "message": f"job {job_id} has no runs: start one with `{PROG} build`"}
+    life = _val(getattr(run.state, "life_cycle_state", ""))
+    out: dict[str, Any] = {"run_id": run.run_id, "life_cycle_state": life, "url": getattr(run, "run_page_url", "")}
+    if life in ("PENDING", "QUEUED", "RUNNING", "TERMINATING", "BLOCKED", "WAITING_FOR_RETRY"):
+        waves = wave_ids(manifest)
+        running = sorted(
+            {wave_of(t.task_key, waves) or "?" for t in run.tasks or [] if _val(getattr(t.state, "life_cycle_state", "")) == "RUNNING"}
+        )
+        out.update(state="running", waves=running, message=f"running wave(s) {', '.join(running) or '-'}")
+        return out
+    wave = stopped_wave(run, wave_ids(manifest))
+    if wave is None:
+        out.update(state="finished", message="finished: no wave failed")
+        return out
+    out["wave"] = wave
+    gate = gate_of_wave(manifest, wave)
+    if gate is None:
+        out.update(state="failed", message=f"wave {wave} failed: fix it, then `{PROG} continue --from-wave {wave}`")
+        return out
+    sheet = latest_round(project_dir, gate)
+    out.update(state="waiting for review", gate=gate, sheet=str(sheet) if sheet else None)
+    if sheet is None:
+        out["message"] = f"stopped at wave {wave} (gate '{gate}') but no reviews/{GATES[gate][0]}/round-<n>/questions.yaml: git pull"
+    else:
+        n = len(sheet_problems(load_yaml(sheet)))
+        out["message"] = (
+            f"waiting for the '{gate}' review: answer {sheet} "
+            + (f"({n} item(s) open)" if n else "(complete: commit, push, then continue)")
+        )
+    return out
+
+
+def plan_continue(
+    ws: Any,
+    job_id: int,
+    manifest: dict[str, Any],
+    project_dir: str | Path,
+    *,
+    from_wave: str | None = None,
+    max_rounds: dict[str, int] | None = None,
+    check_git: Callable[[Path], list[str]] = git_problems,
+) -> dict[str, Any]:
+    """Decide where to resume. ``problems`` non-empty means do not resume."""
+    run = latest_run(ws, job_id)
+    if run is None:
+        return {"problems": [f"job {job_id} has no runs: start one with `{PROG} build`"]}
+    life = _val(getattr(run.state, "life_cycle_state", ""))
+    if life not in ("TERMINATED", "INTERNAL_ERROR", "SKIPPED"):
+        return {"run_id": run.run_id, "problems": [f"run {run.run_id} is {life}: wait for it to stop"]}
+    waves = wave_ids(manifest)
+    plan: dict[str, Any] = {"run_id": run.run_id, "problems": []}
+    if from_wave:
+        if from_wave not in waves:
+            plan["problems"].append(f"wave '{from_wave}' is not a runnable wave in the manifest")
+            return plan
+        plan["resume_wave"] = from_wave
+    else:
+        wave = stopped_wave(run, waves)
+        if wave is None:
+            plan["problems"].append("the last run did not stop at a wave: nothing to continue")
+            return plan
+        gate = gate_of_wave(manifest, wave)
+        if gate is None:
+            plan["problems"].append(f"wave {wave} failed (not a gate): fix it, then `{PROG} continue --from-wave {wave}`")
+            return plan
+        sheet = latest_round(project_dir, gate)
+        if sheet is None:
+            plan["problems"].append(f"no reviews/{GATES[gate][0]}/round-<n>/questions.yaml: git pull first")
+            return plan
+        sheet_doc = load_yaml(sheet)
+        plan.update(gate=gate, sheet=str(sheet))
+        plan["problems"] = sheet_problems(sheet_doc) + check_git(sheet)
+        if plan["problems"]:
+            return plan
+        if sheet_doc["sign_off"]["approve"]:
+            plan["resume_wave"] = wave
+        else:
+            limit = (max_rounds or {}).get(gate, DEFAULT_MAX_ROUNDS)
+            if round_count(project_dir, gate) >= limit:
+                plan["problems"].append(
+                    f"'{gate}' has had {limit} review round(s) (gates.{gate}.max_rounds): meet the reviewers instead of another round"
+                )
+                return plan
+            resume = REJECT_RESUME_WAVE[gate]
+            if resume not in waves:
+                plan["problems"].append(f"resume wave '{resume}' for another '{gate}' round is not in the manifest")
+                return plan
+            plan["resume_wave"] = resume
+    keys = [t.task_key for t in run.tasks or [] if wave_of(t.task_key, waves) == plan["resume_wave"]]
+    if not keys:
+        plan["problems"].append(f"run {run.run_id} has no tasks for wave {plan['resume_wave']}")
+    plan["rerun_tasks"] = sorted(keys)
+    history = [h for h in getattr(run, "repair_history", None) or [] if _val(getattr(h, "type", "")) == "REPAIR"]
+    plan["latest_repair_id"] = history[-1].id if history else None
+    return plan
+
+
+def apply_continue(ws: Any, plan: dict[str, Any]) -> dict[str, Any]:
+    kwargs: dict[str, Any] = {"run_id": plan["run_id"], "rerun_tasks": plan["rerun_tasks"], "rerun_dependent_tasks": True}
+    if plan.get("latest_repair_id") is not None:
+        kwargs["latest_repair_id"] = plan["latest_repair_id"]
+    try:
+        ws.jobs.repair_run(**kwargs)
+    except Exception as e:  # noqa: BLE001 - report and fall back
+        return {
+            "ok": False,
+            "message": f"repair of run {plan['run_id']} failed ({e}); start a new run from wave "
+            f"{plan['resume_wave']} instead (friction item 15: restart-from-wave helper, not built yet)",
+        }
+    return {"ok": True, "message": f"repairing run {plan['run_id']} from wave {plan['resume_wave']} ({len(plan['rerun_tasks'])} task(s) and everything after)"}
+
+
+def start_build(ws: Any, job_id: int, vars_values: dict[str, Any]) -> Any:
+    params = {
+        "branch": vars_values.get("build_branch", ""),
+        "build_root": vars_values.get("build_root", ""),
+        "manifest_path": vars_values.get("manifest_path", ""),
+    }
+    return ws.jobs.run_now(job_id=job_id, job_parameters={k: v for k, v in params.items() if v})
+
+
+# ---------------------------------------------------------------------------
+# main
+# ---------------------------------------------------------------------------
+
+
+def _workspace(profile: str | None) -> Any:
+    from databricks.sdk import WorkspaceClient
+
+    return WorkspaceClient(profile=profile) if profile else WorkspaceClient()
+
+
+def _max_rounds(project_yaml: Path) -> dict[str, int]:
+    if not project_yaml.is_file():
+        return {}
+    gates = (load_yaml(project_yaml) or {}).get("gates") or {}
+    return {g: int(v["max_rounds"]) for g, v in gates.items() if isinstance(v, dict) and v.get("max_rounds")}
+
+
+def _parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog=PROG, description="Genie Ontology build CLI (project.yaml, review gates, build runs).")
+    sub = p.add_subparsers(dest="command", metavar="command")
+    i = sub.add_parser("init", help="project.yaml -> sdk_config.json, overrides, vars file, de_sources.json")
+    i.add_argument("--config", default="project.yaml")
+    i.add_argument("--env", default=None, help="environment in project.yaml (default: the only one)")
+    i.add_argument("--project-dir", default=None, help="default: the folder of --config")
+    i.add_argument("--user-name", default="", help="your user name, for the dev_<user>_ schema prefix")
+    i.add_argument("--vars-file", default=None, help="genie-build-waves vars file to write (outside the project)")
+    i.add_argument("--force", action="store_true", help="overwrite generated files that were edited")
+    i.add_argument("--dry-run", action="store_true")
+    r = sub.add_parser("review", help="check a gate answer sheet")
+    r.add_argument("sheet", nargs="?", help="questions.yaml (default: latest round of --gate)")
+    r.add_argument("--gate", choices=sorted(GATES), default=None)
+    r.add_argument("--project-dir", default=".")
+    r.add_argument("--no-git", action="store_true", help="skip the committed-and-pushed check")
+    for name, text in (("build", "start the build job"), ("status", "where the last build run is"), ("continue", "resume after a gate or a fix")):
+        c = sub.add_parser(name, help=text)
+        c.add_argument("--job-id", type=int, required=True, help="the instance's build job id (setup output)")
+        c.add_argument("--profile", default=None, help="Databricks CLI profile")
+        c.add_argument("--project-dir", default=".")
+        c.add_argument("--manifest", default=None, help="default: <project-dir>/docs/plans/waves.json")
+        if name == "build":
+            c.add_argument("--vars-file", required=True)
+        if name == "continue":
+            c.add_argument("--from-wave", default=None, help="resume from this wave (after a fix, or to override)")
+            c.add_argument("--dry-run", action="store_true")
+    for name in SHIPPED:
+        sub.add_parser(name, help="(shipped) same arguments as before", add_help=False)
+    return p
+
+
+def main(argv: list[str] | None = None, *, ws: Any = None) -> int:
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    if args_list and args_list[0] in SHIPPED:
+        return run_shipped(args_list[0], args_list[1:])
+    parser = _parser()
+    args = parser.parse_args(args_list)
+    if not args.command:
+        parser.print_help()
+        return 2
+    if args.command == "init":
+        rep = init_project(
+            args.config, env=args.env, project_dir=args.project_dir, user_name=args.user_name,
+            vars_file=args.vars_file, force=args.force, dry_run=args.dry_run,
+        )
+        for e in rep["errors"]:
+            print(f"error: {e}", file=sys.stderr)
+        for w in rep["warnings"]:
+            print(f"warning: {w}", file=sys.stderr)
+        for f in rep["files"]:
+            print(f"{f['action']}: {f['path']}")
+            if args.dry_run:
+                print(json.dumps(f["values"], indent=2))
+        if any(f["action"] == "skipped" for f in rep["files"]):
+            print("note: skipped files were edited by hand; rerun with --force to regenerate them", file=sys.stderr)
+        return 1 if rep["errors"] else 0
+    if args.command == "review":
+        if args.sheet:
+            sheet = Path(args.sheet)
+        elif args.gate:
+            found = latest_round(args.project_dir, args.gate)
+            if found is None:
+                print(f"error: no reviews/{GATES[args.gate][0]}/round-<n>/questions.yaml under {args.project_dir}", file=sys.stderr)
+                return 1
+            sheet = found
+        else:
+            print("error: pass a questions.yaml or --gate", file=sys.stderr)
+            return 2
+        problems = sheet_problems(load_yaml(sheet)) + ([] if args.no_git else git_problems(sheet))
+        for pr in problems:
+            print(f"open: {pr}")
+        print(f"{sheet}: " + (f"{len(problems)} item(s) open" if problems else "complete"))
+        return 1 if problems else 0
+    project_dir = Path(args.project_dir)
+    manifest = load_manifest(args.manifest or project_dir / "docs" / "plans" / "waves.json")
+    client = ws if ws is not None else _workspace(args.profile)
+    if args.command == "build":
+        values = json.loads(Path(args.vars_file).read_text(encoding="utf-8"))
+        waiter = start_build(client, args.job_id, values)
+        print(f"started run {getattr(waiter, 'run_id', getattr(getattr(waiter, 'response', None), 'run_id', '?'))} of job {args.job_id}")
+        return 0
+    if args.command == "status":
+        st = run_status(client, args.job_id, manifest, project_dir)
+        print(st["message"])
+        if st.get("url"):
+            print(st["url"])
+        return 0
+    plan = plan_continue(
+        client, args.job_id, manifest, project_dir, from_wave=args.from_wave,
+        max_rounds=_max_rounds(project_dir / "project.yaml"),
+    )
+    for pr in plan["problems"]:
+        print(f"open: {pr}", file=sys.stderr)
+    if plan["problems"]:
+        return 1
+    if args.dry_run:
+        print(f"would repair run {plan['run_id']} from wave {plan['resume_wave']}: {', '.join(plan['rerun_tasks'])}")
+        return 0
+    res = apply_continue(client, plan)
+    print(res["message"], file=sys.stdout if res["ok"] else sys.stderr)
+    return 0 if res["ok"] else 1
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())

@@ -72,11 +72,15 @@ After `max_rounds` for a gate, `wtw-agentic-de continue` refuses and asks for a 
 * **06 registration:** registers into the published schema. In the first marine build the metric views went to `transform`.
 * **Wave 1 gate texts** move into `d1` and `d2`.
 
-## Open points
+## Open points and recommendations
 
-1. **Switching the semantic layer's sources.** The schema is known up front (published), but which tables are in it is only known after Gate 1. Options: session 05 reads the published table list from `docs/design/pipeline_design.md` (or G2 writes it to a file), or `wtw-agentic-de continue` regenerates `sdk_config.json` at Gate 2.
-2. **The pipeline's tables aren't known when the manifest is written,** so they can't be `table` runtime targets. `d6` checks them with a gate assertion against `pipeline_design.md` instead. Alternatively, `wtw-agentic-de continue` could add table targets at Gate 1.
-3. **Gate stops show as failed runs** in the Jobs UI. That's cosmetic, since the CLI explains it, but a `waiting` status in genie-build-waves would be cleaner.
-4. **Repair limits:** not verified how long a finished run stays repairable, or how a repaired run counts for "written during this run" checks over days. If repair is limited, `wtw-agentic-de continue` starts a new run from the wave instead (friction item 15).
-5. **New skills or plans:** sessions 20-27 need plan files. 20, 22 and 26 probably need SDK skill guidance (scope, join proofs, reconciliation); 24 and 25 can use the existing Lakeflow pipeline guidance.
+1. **Switching the semantic layer's sources.** The schema is known up front (published), but which tables are in it is only known after Gate 1.
+   **Recommendation: point the semantic layer at the published schema from the start.** With data engineering on, `wtw-agentic-de init` writes `sdk_config.json` with `source_schemas: [<destination catalog>.<resolved published schema>]`, and the metric views bundle's `source_catalog` / `source_schema` overrides set to the same. `sdk_config.json` already expands `source_schemas` into tables when a session runs, and metric view YAML only refers to `${source_catalog}` / `${source_schema}`, so session 05 sees whatever the pipeline published, with no regeneration step. The original sources from `project.yaml` go to a generated `docs/plans/de_sources.json`, which sessions 01, 20, 21, 22 and 04 (in `d2`) read instead of `sdk_config.json`.
+2. **The pipeline's tables aren't known when the manifest is written,** so they can't be `table` runtime targets.
+   **Recommendation: keep the gate assertion in `d6`** (every table in `pipeline_design.md`, in its schema, with rows, written this run). The pipeline runtime gate already proves the update completed within the data quality budget; adding table targets dynamically would mean rewriting the manifest mid-build.
+3. **Gate stops show as failed runs** in the Jobs UI.
+   **Recommendation: accept it for now.** The G session's status file says `blocked` with "awaiting Gate N review", and `wtw-agentic-de status` reports it as waiting. Add a `waiting` status to genie-build-waves later, only if people are confused by it in practice.
+4. **Repair limits:** not verified how long a finished run stays repairable, or how a repaired run counts for "written during this run" checks over days.
+   **Recommendation: `wtw-agentic-de continue` tries repair first and falls back to a new run starting at the resume wave** (friction item 15), and the "written during this run" checks compare against the wave's start, not the run's. Test both on the marine rerun.
+5. **New plans:** sessions 20-28 and G1-G3 have plan files in `templates/run-de/plans/`. Scope, join proofs and reconciliation are written as plans first; move them into SDK skills only if the marine rerun shows they're reused or too long for a plan.
 6. **Data engineering off:** today's waves, plus `a1`-`a2` for Gate 3.

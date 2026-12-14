@@ -769,7 +769,7 @@ def project_commands(inputs: ProjectInputs | dict[str, Any]) -> list[str]:
     root, t = p.project_dir.rstrip("/"), p.bundle_target
     gbw = p.genie_build_waves_dir.rstrip("/") or "<genie-build-waves>"
     vars_file = p.vars_file or "<vars file>"
-    render = "gos-render-agents"  # console script of the installed SDK (geniespace:main)
+    render = "wtw-agentic-de render-agents"  # installed SDK CLI (geniespace:main; gos-render-agents is an alias)
     return [
         f"cd {root}/{MV_BUNDLE} && databricks bundle validate --strict --target {t}",
         f"cd {root}/{AGENTS_BUNDLE} && {render} render agents .rendered "

@@ -22,14 +22,17 @@ test = ["pytest>=7.4"]
 dev = ["pytest>=7.4", "ruff>=0.6", "mypy>=1.10", "types-PyYAML"]
 
 # Console scripts (R2 item 2). `python -m genie_ontology_modeled_knowledge_sdk.<module>` keeps working.
+# One command with subcommands (docs/design/project-yaml.md, "CLI name"). The gos-* names are
+# aliases for one release: they print a "renamed" notice and run the same subcommand.
 [project.scripts]
-gos-check-config = "genie_ontology_modeled_knowledge_sdk:check_config_main"
-gos-validate-mv = "genie_ontology_modeled_knowledge_sdk.mv_yaml:main"
-gos-build-manifest = "genie_ontology_modeled_knowledge_sdk.manifest:main"
-gos-render-agents = "genie_ontology_modeled_knowledge_sdk.geniespace:main"
-gos-scaffold = "genie_ontology_modeled_knowledge_sdk.scaffold:main"
-gos-resolve-target = "genie_ontology_modeled_knowledge_sdk.targets:main"
-gos-benchmark = "genie_ontology_modeled_knowledge_sdk.benchmark:main"
+wtw-agentic-de = "genie_ontology_modeled_knowledge_sdk.cli:main"
+gos-check-config = "genie_ontology_modeled_knowledge_sdk.cli:gos_check_config"
+gos-validate-mv = "genie_ontology_modeled_knowledge_sdk.cli:gos_validate_mv"
+gos-build-manifest = "genie_ontology_modeled_knowledge_sdk.cli:gos_build_manifest"
+gos-render-agents = "genie_ontology_modeled_knowledge_sdk.cli:gos_render_agents"
+gos-scaffold = "genie_ontology_modeled_knowledge_sdk.cli:gos_scaffold"
+gos-resolve-target = "genie_ontology_modeled_knowledge_sdk.cli:gos_resolve_target"
+gos-benchmark = "genie_ontology_modeled_knowledge_sdk.cli:gos_benchmark"
 
 [tool.setuptools.packages.find]
 where = ["src"]

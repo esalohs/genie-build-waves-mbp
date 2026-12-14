@@ -17,6 +17,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 ENTRY_POINTS = (
+    "wtw-agentic-de",
     "gos-check-config",
     "gos-validate-mv",
     "gos-build-manifest",

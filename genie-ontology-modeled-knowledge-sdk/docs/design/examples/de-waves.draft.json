@@ -146,8 +146,8 @@
         {"session_id": "26", "title": "Reconcile against controls; Gate 2 review package", "plan_file": "plans/26_reconciliation.md", "mode": "edit", "allow_execute": true,
          "scope": "Compare the published tables to each control by key within tolerance, explain each mismatch from the data, write docs/reconciliation/results.md and reviews/gate2-data/round-<n>/. Read-only SQL. No Git commands.",
          "owned_paths": ["docs/reconciliation/results.md", "docs/reconciliation/mismatches/**", "reviews/gate2-data/**"], "depends_on": ["25"]},
-        {"session_id": "28", "title": "Profile the published tables for the semantic layer", "plan_file": "plans/04_deep_eda.md", "mode": "edit", "allow_execute": true,
-         "scope": "Plan 04 on the published tables (not the sources or transform): one profile each in docs/data_profiles/published/ plus data_model_summary.md, so metric view synthesis (session 05) designs on them. Read-only SQL. No Git commands.",
+        {"session_id": "28", "title": "Profile the published tables for the semantic layer", "plan_file": "plans/28_profile_published.md", "mode": "edit", "allow_execute": true,
+         "scope": "Plan 28 (plan 04's method) on the published tables (not the sources or transform): one profile each in docs/data_profiles/published/ plus data_model_summary.md, so metric view synthesis (session 05) designs on them. Read-only SQL. No Git commands.",
          "owned_paths": ["docs/data_profiles/published/**"], "depends_on": ["25"]}
       ]
     },

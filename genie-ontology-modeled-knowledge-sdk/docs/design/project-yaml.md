@@ -170,12 +170,14 @@ Decided 2026-12-14: one command, `wtw-agentic-de`, with subcommands (`wtw-agenti
 
 ## Open questions
 
-1. Should `wtw-agentic-de review` offer an interactive way to answer (terminal prompts that write `questions.yaml`) for owners who don't use Git, or does the engineer always enter the answers?
-2. Should quarantine tables get their own schema (for example `quarantine`), or stay in `transform` with a suffix?
-3. Does `request` belong in `project.yaml`, or in a separate `docs/request.md` the owner edits between rounds?
-4. Pin `genie_build_waves_version` per project, or have the platform decide (one release per workspace)?
-5. YAML only, or keep accepting JSON (`sdk_config` accepts both today)?
-6. Should gates have deadlines or reminders, or is that outside the build?
+Each has a recommendation; none is decided yet.
+
+1. Should `wtw-agentic-de review` offer an interactive way to answer (terminal prompts that write `questions.yaml`) for owners who don't use Git, or does the engineer always enter the answers? **Recommendation:** not in the first version. The engineer enters the answers; `wtw-agentic-de review` only shows the open questions and checks the sheet (the same check `continue` runs).
+2. Should quarantine tables get their own schema (for example `quarantine`), or stay in `transform` with a suffix? **Recommendation:** stay in `transform` with a `_quarantine` suffix: no third schema to create and grant, and they're never read by the semantic layer.
+3. Does `request` belong in `project.yaml`, or in a separate `docs/request.md` the owner edits between rounds? **Recommendation:** keep it in `project.yaml`. It's the input the build was asked to answer; clarifications between rounds belong in review answers, where they're recorded and dated.
+4. Pin `genie_build_waves_version` per project, or have the platform decide (one release per workspace)? **Recommendation:** pin per project. Instances are now copies (section 3.8), so each project can stay on the version it was built with, and `BUILD_SUMMARY.md` records both versions.
+5. YAML only, or keep accepting JSON (`sdk_config` accepts both today)? **Recommendation:** YAML only for `project.yaml`. JSON is valid YAML, so a JSON file still loads; there is nothing extra to support.
+6. Should gates have deadlines or reminders, or is that outside the build? **Recommendation:** outside the build. `wtw-agentic-de status` shows how long a gate has been waiting; reminders belong to the team's normal tools.
 
 ## Not in v1
 
