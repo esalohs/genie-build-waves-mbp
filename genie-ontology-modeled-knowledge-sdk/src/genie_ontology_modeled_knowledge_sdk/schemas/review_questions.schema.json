@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://databricks.com/genie-ontology/review_questions.schema.json",
   "title": "reviews/<gate>/round-<n>/questions.yaml (DRAFT v1)",
-  "description": "The answer sheet for one review round. The build writes it with every answer null and stops at the gate; a human fills in the answers and sign_off, commits and pushes; gos continue checks it is complete (see docs/design/project-yaml.md, Review flow) and resumes the build. This schema checks shape: null answers are valid here.",
+  "description": "The answer sheet for one review round. The build writes it with every answer null and stops at the gate; a human fills in the answers and sign_off, commits and pushes; wtw-agentic-de continue checks it is complete (see docs/design/project-yaml.md, Review flow) and resumes the build. This schema checks shape: null answers are valid here.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "gate", "round", "created", "readme", "questions", "sign_off"],

@@ -30,6 +30,5 @@ environments:
   dev:
     workspace_host: https://adb-7405610132179364.4.azuredatabricks.net
     warehouse_id: 5515d771ccfdc65c
-    target: {catalog: crb_we_marine_uat, schema: transform}
-    conformed: {catalog: crb_we_marine_uat, schema: conformed}
+    destination: {catalog: crb_we_marine_uat, transform_schema: transform, published_schema: published}
     sdk: {catalog: crb_we_genie_build_waves_uat, schema: dev_ethan_lee_ontology_sdk}

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://databricks.com/genie-ontology/project.schema.json",
   "title": "project.yaml (DRAFT v1)",
-  "description": "One committed, secret-free file per project. gos-init reads it with --env <name> and writes sdk_config.json, both bundle overrides files and the genie-build-waves vars file. Design: docs/design/project-yaml.md.",
+  "description": "One committed, secret-free file per project. wtw-agentic-de init reads it with --env <name> and writes sdk_config.json, both bundle overrides files and the genie-build-waves vars file. Design: docs/design/project-yaml.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "project", "sources", "environments"],
@@ -26,18 +26,25 @@
     },
     "environment": {
       "type": "object", "additionalProperties": false,
-      "required": ["workspace_host", "warehouse_id", "target", "sdk"],
+      "required": ["workspace_host", "warehouse_id", "destination", "sdk"],
       "properties": {
         "workspace_host": {"type": "string", "pattern": "^https://"},
         "bundle_target": {"type": "string", "default": "dev", "description": "Bundle target for the project bundles in this environment."},
         "warehouse_id": {"type": "string", "minLength": 1},
-        "target": {"$ref": "#/$defs/uc_location", "description": "Where metric views are registered."},
-        "conformed": {"$ref": "#/$defs/uc_location", "description": "Where the data engineering pipeline writes curated tables (data_engineering.enabled)."},
+        "destination": {
+          "type": "object", "additionalProperties": false, "required": ["catalog", "published_schema"],
+          "description": "Where the build writes. In a development bundle target the schemas get the dev_<user>_ prefix.",
+          "properties": {
+            "catalog": {"$ref": "#/$defs/name"},
+            "transform_schema": {"$ref": "#/$defs/name", "description": "Pipeline's cleaned, deduplicated and matched tables, with data quality expectations and quarantine tables. Required when data_engineering.enabled; accepted but ignored when it is off (wtw-agentic-de init warns, by design)."},
+            "published_schema": {"$ref": "#/$defs/name", "description": "Final business tables (data_engineering.enabled) and the metric views. With data engineering off, only the metric views."}
+          }
+        },
         "source_catalog_map": {"type": "object", "additionalProperties": {"$ref": "#/$defs/name"}, "description": "Logical source catalog -> this environment's catalog, e.g. crb_we_di_uat -> crb_we_di_prd."},
         "sdk": {"$ref": "#/$defs/uc_location", "description": "SDK schema: holds the sdk_wheels volume and the published skills."},
         "readers": {"$ref": "#/$defs/principals"},
         "curators": {"$ref": "#/$defs/principals"},
-        "pages_domain": {"type": "string", "description": "Discover domain name or id (domains/<uuid>); gos-init resolves a name to the id."},
+        "pages_domain": {"type": "string", "description": "Discover domain name or id (domains/<uuid>); wtw-agentic-de init resolves a name to the id."},
         "controls_root": {"$ref": "#/$defs/volume_path", "description": "Base folder for reconciliation control paths given relative."}
       }
     }
@@ -154,7 +161,7 @@
     },
     "gates": {
       "type": "object", "additionalProperties": false,
-      "description": "Review rounds. Each gate's questions are written to reviews/<gate>/round-<n>/questions.yaml; sign-off is a committed answer file (git pull, answer, push, gos continue). design and data run when data_engineering.enabled; acceptance always. All optional (defaults apply).",
+      "description": "Review rounds. Each gate's questions are written to reviews/<gate>/round-<n>/questions.yaml; sign-off is a committed answer file (git pull, answer, push, wtw-agentic-de continue). design and data run when data_engineering.enabled; acceptance always. All optional (defaults apply).",
       "properties": {"design": {"$ref": "#/$defs/gate"}, "data": {"$ref": "#/$defs/gate"}, "acceptance": {"$ref": "#/$defs/gate"}}
     },
     "build": {
@@ -180,7 +187,7 @@
       "if": {"properties": {"data_engineering": {"properties": {"enabled": {"const": true}}, "required": ["enabled"]}}, "required": ["data_engineering"]},
       "then": {
         "properties": {
-          "environments": {"additionalProperties": {"required": ["conformed"]}}
+          "environments": {"additionalProperties": {"properties": {"destination": {"required": ["transform_schema"]}}}}
         }
       }
     }

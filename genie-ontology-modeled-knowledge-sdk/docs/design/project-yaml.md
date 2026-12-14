@@ -1,6 +1,6 @@
 # project.yaml (DRAFT v1)
 
-Status: draft for review, 2026-12-14. Nothing reads this file yet; `gos-init` (friction log 3.2) is the planned reader.
+Status: draft for review, 2026-12-14. Nothing reads this file yet; `wtw-agentic-de init` (friction log 3.2) is the planned reader.
 
 * Schemas (JSON Schema 2020-12, in `src/genie_ontology_modeled_knowledge_sdk/schemas/`):
   * `project.schema.json`: `project.yaml`, written by the engineer.
@@ -19,8 +19,8 @@ Today one project's settings are spread over five places: `sdk_config.json`, two
 ## Principles
 
 1. **One committed file, no secrets.** Workspace ids (host, warehouse, catalogs) are not secrets and live under `environments`. Tokens and credentials never appear; the CLI profile supplies auth.
-2. **Environment-specific values only under `environments.<name>`.** `gos-init --env dev` picks one. Builds run only in development. Production is the engineer's normal CI/CD on the bundles the build produced (pipelines, metric views, Genie Agent); a `prd` block is optional, for a CI job that wants to generate its overrides from the same file.
-3. **Generated files are outputs.** `sdk_config.json`, both overrides files and the vars file are rewritten by `gos-init` and never edited by hand. A header in each says so.
+2. **Environment-specific values only under `environments.<name>`.** `wtw-agentic-de init --env dev` picks one. Builds run only in development. Production is the engineer's normal CI/CD on the bundles the build produced (pipelines, metric views, Genie Agent); a `prd` block is optional, for a CI job that wants to generate its overrides from the same file.
+3. **Generated files are outputs.** `sdk_config.json`, both overrides files and the vars file are rewritten by `wtw-agentic-de init` and never edited by hand. A header in each says so.
 4. **Strict.** Unknown keys are errors (catches typos), and Unity Catalog names are checked for shape (one-part schema names, three-part tables).
 5. **The business request is first-class.** `project.request` (the client's words) is separate from `domain_context` (how the domain works). Research, benchmark questions and Gate 3 acceptance all start from it.
 6. **The data engineering rounds are switched on, not bolted on.** `data_engineering.enabled` selects the run kit with Gates 1 and 2; Gate 3 always runs.
@@ -39,9 +39,18 @@ Today one project's settings are spread over five places: `sdk_config.json`, two
 | `ontology` | `max_metric_views_per_agent`, `pages_status`, `benchmark` | no |
 | `gates` | `design`, `data`, `acceptance`: expected reviewers (informational), maximum review rounds | no (defaults apply) |
 | `build` | Branch, instance suffix, run-as (`user` or `service_principal`), monitor | no (defaults from `project.name`) |
-| `environments.<env>` | Host, bundle target, warehouse, target and conformed schemas (conformed required when data engineering is on), source catalog map, SDK schema, readers, curators, Pages domain, controls root | at least one |
+| `environments.<env>` | Host, bundle target, warehouse, `destination` (catalog, `transform_schema`, `published_schema`), source catalog map, SDK schema, readers, curators, Pages domain, controls root | at least one |
 
-Dates (`as_of`, and `created` / `answered_on` in review files) are quoted strings, `"2026-11-30"`: YAML reads an unquoted date as a date object, which the schema rejects. `gos-init` can convert them, but the committed file stays quoted so any validator gives the same result.
+### Destination layers
+
+Sources are already Delta tables; the build never ingests. It writes to one destination catalog in two layers:
+
+* `transform_schema`: the pipeline's cleaned, deduplicated and matched tables, where data quality expectations apply, plus quarantine tables for rejected rows. Required when data engineering is on; allowed but ignored when it is off (`wtw-agentic-de init` warns).
+* `published_schema`: the final business tables and the metric views (UC Pages and the Genie Agent read from here). Always required; with data engineering off it holds only the metric views (today's `target`).
+
+One pipeline writes both schemas (in the current pipeline publishing mode a table can name its own catalog and schema). In a development bundle target both get the `dev_<user>_` prefix.
+
+Dates (`as_of`, and `created` / `answered_on` in review files) are quoted strings, `"2026-11-30"`: YAML reads an unquoted date as a date object, which the schema rejects. `wtw-agentic-de init` can convert them, but the committed file stays quoted so any validator gives the same result.
 
 ### Source systems
 
@@ -61,10 +70,10 @@ Optional. Answers the owners already know before any build (for example "net of 
 
 Each step that ends at a gate writes its own questions; a human answers them in the repo; the build continues. Everything runs in development.
 
-1. **Run.** The engineer runs the CLI (`gos build`). The build runs the steps up to the next gate in the workspace.
+1. **Run.** The engineer runs the CLI (`wtw-agentic-de build`). The build runs the steps up to the next gate in the workspace.
 2. **Stop at the gate.** The build commits `reviews/<gate>/round-<n>/` to the build branch and stops. The CLI prints what to do, for example: `Gate 1 (design), round 1 ready: git pull, then answer reviews/gate1-design/round-1/questions.yaml`.
 3. **Answer.** After `git pull`, the engineer (or an owner, with the engineer) reads `README.md` for the evidence, fills in each `answer` and the `sign_off` block in `questions.yaml`, commits and pushes. The build is stopped, so committing to the branch is safe.
-4. **Continue.** `gos continue` checks the file locally before resuming (below). Then:
+4. **Continue.** `wtw-agentic-de continue` checks the file locally before resuming (below). Then:
    * `approve: true`: the build records the answers and moves to the next step.
    * `approve: false`: the build runs another round of the same step with the answers, writing `round-<n+1>/`. After `max_rounds` it stops and asks for a meeting instead.
 
@@ -86,9 +95,9 @@ Each question has an `id`, a `type`, the `question`, a short `context`, an `evid
 
 `sign_off` holds `approve`, `answered_by`, `answered_on` and an optional `comment`.
 
-### What `gos continue` checks
+### What `wtw-agentic-de continue` checks
 
-The schema checks shape (an unanswered sheet is valid). Before resuming, `gos continue` also checks the sheet is complete:
+The schema checks shape (an unanswered sheet is valid). Before resuming, `wtw-agentic-de continue` also checks the sheet is complete:
 
 * every `required` question has an answer, and every `confirm_list` item has one;
 * `choice` answers are one of the `options`, and `other` has a `note`;
@@ -112,7 +121,8 @@ Sign-off is the committed `questions.yaml` with `approve: true` and `answered_by
 | `project.request` | `sdk_config.json` (new key), research and benchmark plans | none (was folded into `domain_context`) |
 | `sources.systems[].tables` / `schemas` / `catalogs` | `sdk_config.json` | `source_tables` / `source_schemas` / `source_catalogs` |
 | `sources.context`, `sources.dashboards` | `sdk_config.json` | `supplemental_volume_dirs`, `dashboard_inputs` |
-| `environments.<env>.target` | `sdk_config.json`; metric-views bundle `schema_name`; agents bundle `schema` (resolved `dev_<user>_` prefix) | `target_catalog`, `target_schema` |
+| `environments.<env>.destination.catalog`, `.published_schema` | `sdk_config.json`; metric-views bundle `schema_name`; agents bundle `schema` (resolved `dev_<user>_` prefix) | `target_catalog`, `target_schema` |
+| `environments.<env>.destination.transform_schema` | pipeline bundle variables (data engineering only) | none (new) |
 | `environments.<env>.warehouse_id` | `sdk_config.json`; both overrides files | `warehouse_id` |
 | `environments.<env>.sdk` | overrides `sdk_volume_path` (`/Volumes/<c>/<s>/sdk_wheels`); `sdk_config.json` `skills`; vars `skills_catalog`/`skills_schema` | three separate settings |
 | `environments.<env>.pages_domain` (name or id) | `sdk_config.json` `pages_domain_id` (name resolved to id) | `pages_domain_id` (id only, item 7) |
@@ -125,18 +135,19 @@ Sign-off is the committed `questions.yaml` with `approve: true` and `answered_by
 | `pinned_decisions` | `reviews/decisions.yaml`, then `PROJECT_MEMORY.md` Decisions | Decisions table, filled by sessions |
 | (not in project.yaml) gate questions and answers | `reviews/<gate>/round-<n>/questions.yaml`, then `reviews/decisions.yaml` | owner questions in session summaries |
 
-## Checks `gos-init` adds beyond the schema
+## Checks `wtw-agentic-de init` adds beyond the schema
 
-The schema checks shape. `gos-init` checks the workspace, failing with one message per problem:
+The schema checks shape. `wtw-agentic-de init` checks the workspace, failing with one message per problem:
 
 * every source table, schema, context folder and control path exists and is readable by the build identity;
-* the target schema is creatable or exists, and the conformed schema is too when data engineering is on;
+* the published schema is creatable or exists, and the transform schema is too when data engineering is on;
+* **warning, not an error:** `transform_schema` is set while data engineering is off: "destination.transform_schema is set but data_engineering.enabled is false, so no pipeline will run and transform_schema is ignored". The schema accepts it on purpose, so the value can stay in place while data engineering is switched on and off;
 * the SDK schema has `sdk_wheels/releases/<sdk_version>/` and the skills (versioned skills folder once item 16 lands);
 * the Pages domain resolves, by name or id;
 * readers and curators resolve to users, groups or service principals (reviewers are informational and not checked);
 * `workspace_host` matches the CLI profile's host, to stop a dev file being run against prod;
 * no example placeholders are left (`you@example.com`, `<...>`, TPC-H names: item 10);
-* source catalogs: every table outside the first catalog is flagged while metric views still read one source catalog (item 6), unless data engineering is on (the conformed schema removes the limit).
+* source catalogs: every table outside the first catalog is flagged while metric views still read one source catalog (item 6), unless data engineering is on (metric views then read only the published schema, which removes the limit).
 
 ## Defaults
 
@@ -148,12 +159,19 @@ The schema checks shape. `gos-init` checks the workspace, failing with one messa
 
 ## Migration
 
-`gos-init --from-sdk-config sdk_config.json --vars-file <vars.json>` writes a starting `project.yaml` from an existing project (all tables in one system called `sources`, gates empty). Running it on the marine project is the first test.
+`wtw-agentic-de init --from-sdk-config sdk_config.json --vars-file <vars.json>` writes a starting `project.yaml` from an existing project (all tables in one system called `sources`, gates empty). Running it on the marine project is the first test.
+
+## CLI name
+
+Decided 2026-12-14: one command, `wtw-agentic-de`, with subcommands (`wtw-agentic-de init`, `build`, `status`, `continue`, `review`, ...). It replaces the separate `gos-` commands.
+
+* **Planned commands:** renamed in these design notes (previously `gos-init`, `gos-build`, `gos-continue`, `gos-status`, `gos-review`).
+* **Shipped commands:** the wheel has seven `gos-*` commands (`check-config`, `validate-mv`, `build-manifest`, `render-agents`, `scaffold`, `resolve-target`, `benchmark`). Each becomes a subcommand with the same arguments; the `gos-*` names stay as aliases for one release, because projects on 0.1.2 / 0.1.3 (marine) and the templates call them.
 
 ## Open questions
 
-1. Should `gos review` offer an interactive way to answer (terminal prompts that write `questions.yaml`) for owners who don't use Git, or does the engineer always enter the answers?
-2. Should the conformed (pipeline output) schema be the same as the metric view target schema? Separate is cleaner for promotion; the same is simpler for one team.
+1. Should `wtw-agentic-de review` offer an interactive way to answer (terminal prompts that write `questions.yaml`) for owners who don't use Git, or does the engineer always enter the answers?
+2. Should quarantine tables get their own schema (for example `quarantine`), or stay in `transform` with a suffix?
 3. Does `request` belong in `project.yaml`, or in a separate `docs/request.md` the owner edits between rounds?
 4. Pin `genie_build_waves_version` per project, or have the platform decide (one release per workspace)?
 5. YAML only, or keep accepting JSON (`sdk_config` accepts both today)?

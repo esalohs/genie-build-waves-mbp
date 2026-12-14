@@ -1,6 +1,6 @@
 # reviews/gate1-design/round-1/questions.yaml (DRAFT v1 example)
 # Written by the build at the end of research and profiling, every answer null.
-# To answer: git pull, fill in each `answer` and `sign_off`, commit, push, then `gos continue`.
+# To answer: git pull, fill in each `answer` and `sign_off`, commit, push, then `wtw-agentic-de continue`.
 # Evidence for each question is in README.md (same folder).
 # Illustrative: questions come from the first marine build; the table list is shortened.
 version: 1

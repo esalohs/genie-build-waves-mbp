@@ -1,5 +1,5 @@
 # project.yaml for the marine cargo loss ratio build (DRAFT v1 example).
-# Committed, secret-free. `gos-init --config project.yaml --env dev` writes sdk_config.json,
+# Committed, secret-free. `wtw-agentic-de init --config project.yaml --env dev` writes sdk_config.json,
 # both bundle overrides files and the genie-build-waves vars file from it.
 # TODO markers are values we do not know yet (client owners, control files, production).
 version: 1
@@ -112,18 +112,20 @@ environments:
     workspace_host: https://adb-7405610132179364.4.azuredatabricks.net
     bundle_target: dev
     warehouse_id: 5515d771ccfdc65c
-    target: {catalog: crb_we_marine_uat, schema: transform}
-    conformed: {catalog: crb_we_marine_uat, schema: conformed}
+    # The pipeline writes transform (cleaned, matched, quarantine) and published (final tables);
+    # metric views go to published. The first marine build put them in transform.
+    # Dev bundle prefix: dev_ethan_lee_transform, dev_ethan_lee_published.
+    destination: {catalog: crb_we_marine_uat, transform_schema: transform, published_schema: published}
     sdk: {catalog: crb_we_genie_build_waves_uat, schema: dev_ethan_lee_ontology_sdk}
     readers: [ethan.lee@databricks.com]
     curators: [ethan.lee@databricks.com]
     pages_domain: domains/149e004d-c6b2-4843-908f-f2dd4de14f31
     controls_root: /Volumes/crb_we_marine_uat/controls/reconciliation   # TODO: real volume
-  # prd:                                    # TODO: filled in for promotion (section 3.10)
+  # prd: optional, only if your CI/CD generates its overrides from this file (builds run in dev only)
   #   workspace_host: https://<prod workspace>
   #   bundle_target: prd
   #   warehouse_id: <id>
-  #   target: {catalog: crb_we_marine_prd, schema: transform}
+  #   destination: {catalog: crb_we_marine_prd, transform_schema: transform, published_schema: published}
   #   source_catalog_map: {crb_we_di_uat: crb_we_di_prd}
   #   sdk: {catalog: <platform catalog>, schema: ontology_sdk}
   #   readers: [marine-analysts]
