@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://databricks.com/genie-ontology/project.schema.json",
+  "title": "project.yaml (DRAFT v1)",
+  "description": "One committed, secret-free file per project. gos-init reads it with --env <name> and writes sdk_config.json, both bundle overrides files and the genie-build-waves vars file. Design: docs/design/project-yaml.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "project", "sources", "environments"],
+  "$defs": {
+    "name": {"type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*$", "description": "One-part Unity Catalog name (no dots)."},
+    "snake": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "table": {"type": "string", "pattern": "^[^.\\s]+\\.[^.\\s]+\\.[^.\\s]+$", "description": "catalog.schema.table"},
+    "schema2": {"type": "string", "pattern": "^[^.\\s]+\\.[^.\\s]+$", "description": "catalog.schema"},
+    "volume_path": {"type": "string", "pattern": "^/Volumes/[^/]+/[^/]+/[^/]+(/.*)?$"},
+    "principals": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true, "description": "User names, account-level groups or service principal application ids."},
+    "uc_location": {
+      "type": "object", "additionalProperties": false, "required": ["catalog", "schema"],
+      "properties": {"catalog": {"$ref": "#/$defs/name"}, "schema": {"$ref": "#/$defs/name"}}
+    },
+    "gate": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "reviewers": {"allOf": [{"$ref": "#/$defs/principals"}], "description": "Who is expected to answer (named in the review README). Informational: sign-off is the committed answer file."},
+        "max_rounds": {"type": "integer", "minimum": 1, "default": 3, "description": "Review rounds before the build stops and asks for a meeting."}
+      }
+    },
+    "environment": {
+      "type": "object", "additionalProperties": false,
+      "required": ["workspace_host", "warehouse_id", "target", "sdk"],
+      "properties": {
+        "workspace_host": {"type": "string", "pattern": "^https://"},
+        "bundle_target": {"type": "string", "default": "dev", "description": "Bundle target for the project bundles in this environment."},
+        "warehouse_id": {"type": "string", "minLength": 1},
+        "target": {"$ref": "#/$defs/uc_location", "description": "Where metric views are registered."},
+        "conformed": {"$ref": "#/$defs/uc_location", "description": "Where the data engineering pipeline writes curated tables (data_engineering.enabled)."},
+        "source_catalog_map": {"type": "object", "additionalProperties": {"$ref": "#/$defs/name"}, "description": "Logical source catalog -> this environment's catalog, e.g. crb_we_di_uat -> crb_we_di_prd."},
+        "sdk": {"$ref": "#/$defs/uc_location", "description": "SDK schema: holds the sdk_wheels volume and the published skills."},
+        "readers": {"$ref": "#/$defs/principals"},
+        "curators": {"$ref": "#/$defs/principals"},
+        "pages_domain": {"type": "string", "description": "Discover domain name or id (domains/<uuid>); gos-init resolves a name to the id."},
+        "controls_root": {"$ref": "#/$defs/volume_path", "description": "Base folder for reconciliation control paths given relative."}
+      }
+    }
+  },
+  "properties": {
+    "version": {"const": 1},
+    "project": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "domain_name", "request", "domain_context"],
+      "properties": {
+        "name": {"$ref": "#/$defs/snake", "description": "Project id: job names, instance suffix, default branch."},
+        "domain_name": {"$ref": "#/$defs/snake"},
+        "request": {"type": "string", "minLength": 20, "description": "What the business asked for, in their words. Drives research scope, benchmark questions and acceptance."},
+        "domain_context": {"type": "string", "minLength": 20, "description": "How the domain works and the decisions that move the answer."},
+        "owners": {
+          "type": "object", "additionalProperties": false,
+          "properties": {"business": {"$ref": "#/$defs/principals"}, "data": {"$ref": "#/$defs/principals"}, "engineering": {"$ref": "#/$defs/principals"}}
+        }
+      }
+    },
+    "toolkit": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "sdk_version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$", "description": "Pinned SDK release; default: the installed wheel."},
+        "genie_build_waves_version": {"type": "string", "description": "Pinned genie-build-waves release (tag) the instance is deployed from."}
+      }
+    },
+    "sources": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "systems": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["name"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1, "description": "Source system label, e.g. Eclipse, PAS, Placement store."},
+              "description": {"type": "string"},
+              "tables": {"type": "array", "items": {"$ref": "#/$defs/table"}, "uniqueItems": true},
+              "schemas": {"type": "array", "items": {"$ref": "#/$defs/schema2"}, "uniqueItems": true},
+              "catalogs": {"type": "array", "items": {"$ref": "#/$defs/name"}, "uniqueItems": true, "description": "Whole catalogs to evaluate (today: source_catalogs)."},
+              "owner": {"type": "string", "description": "Who to ask about this system's data (named in data-gap requests)."}
+            },
+            "anyOf": [{"required": ["tables"]}, {"required": ["schemas"]}, {"required": ["catalogs"]}]
+          }
+        },
+        "context": {"type": "array", "items": {"$ref": "#/$defs/volume_path"}, "description": "Documents read for rules and definitions (today: supplemental_volume_dirs)."},
+        "dashboards": {"type": "array", "items": {"$ref": "#/$defs/volume_path"}, "description": "Report exports whose numbers the build should reproduce."}
+      },
+      "required": ["systems"]
+    },
+    "data_engineering": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean", "default": false, "description": "Selects the run kit with profiling, design, pipeline build and reconciliation rounds."},
+        "pipeline_bundle_dir": {"type": "string", "default": "data-pipelines", "description": "Bundle folder in the project repo the pipeline is authored in."},
+        "reconciliation": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "controls": {
+              "type": "array",
+              "items": {
+                "type": "object", "additionalProperties": false,
+                "required": ["name", "path", "authority", "keys", "measures"],
+                "properties": {
+                  "name": {"$ref": "#/$defs/snake"},
+                  "path": {"type": "string", "minLength": 1, "description": "Volume path, or relative to the environment's controls_root."},
+                  "format": {"enum": ["csv", "xlsx", "parquet", "json"], "default": "csv"},
+                  "authority": {"enum": ["authoritative", "sample"], "description": "authoritative: differences block the data gate unless explained and accepted. sample: differences become findings."},
+                  "keys": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                  "measures": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                  "currency": {"type": "string", "default": "native", "description": "native, or the ISO code the figures are stated in."},
+                  "as_of": {"type": "string", "format": "date", "description": "Extract date (YYYY-MM-DD, quoted in YAML), so later movements are not reported as errors."},
+                  "tolerance": {
+                    "type": "object", "additionalProperties": false,
+                    "properties": {"relative": {"type": "number", "minimum": 0}, "absolute": {"type": "number", "minimum": 0}}
+                  }
+                },
+                "if": {"properties": {"authority": {"const": "authoritative"}}},
+                "then": {"required": ["tolerance"]}
+              }
+            }
+          }
+        }
+      }
+    },
+    "ontology": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "max_metric_views_per_agent": {"type": "integer", "minimum": 1, "default": 30},
+        "pages_status": {"enum": ["DRAFT", "PUBLISHED"], "default": "DRAFT"},
+        "benchmark": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "holdout_share": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "default": 0.2},
+            "seed_questions": {"$ref": "#/$defs/volume_path", "description": "Owner-written questions with expected answers, added to the generated set."}
+          }
+        }
+      }
+    },
+    "pinned_decisions": {
+      "type": "array",
+      "description": "Optional: answers the owners already know before the first build. Everything else is asked and answered in reviews/ (see review_questions.schema.json); the build merges both into reviews/decisions.yaml.",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "question", "answer"],
+        "properties": {
+          "id": {"$ref": "#/$defs/snake"},
+          "question": {"type": "string", "minLength": 5},
+          "answer": {"type": "string", "minLength": 1},
+          "decided_by": {"type": "string", "minLength": 1},
+          "affects": {"type": "array", "items": {"type": "string"}, "description": "Tables, columns or measures the answer changes."}
+        }
+      }
+    },
+    "gates": {
+      "type": "object", "additionalProperties": false,
+      "description": "Review rounds. Each gate's questions are written to reviews/<gate>/round-<n>/questions.yaml; sign-off is a committed answer file (git pull, answer, push, gos continue). design and data run when data_engineering.enabled; acceptance always. All optional (defaults apply).",
+      "properties": {"design": {"$ref": "#/$defs/gate"}, "data": {"$ref": "#/$defs/gate"}, "acceptance": {"$ref": "#/$defs/gate"}}
+    },
+    "build": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "branch": {"type": "string", "description": "Default genie-build-<project.name>."},
+        "instance_suffix": {"type": "string", "pattern": "^-[a-z0-9-]+$", "description": "Default -<project.name with _ as ->."},
+        "run_as": {"enum": ["user", "service_principal"], "default": "user"},
+        "monitor": {
+          "type": "object", "additionalProperties": false, "required": ["principal"],
+          "properties": {"principal": {"type": "string"}, "job_level": {"enum": ["CAN_VIEW", "CAN_MANAGE_RUN"], "default": "CAN_VIEW"}}
+        }
+      }
+    },
+    "environments": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+      "additionalProperties": {"$ref": "#/$defs/environment"}
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"data_engineering": {"properties": {"enabled": {"const": true}}, "required": ["enabled"]}}, "required": ["data_engineering"]},
+      "then": {
+        "properties": {
+          "environments": {"additionalProperties": {"required": ["conformed"]}}
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://databricks.com/genie-ontology/review_questions.schema.json",
+  "title": "reviews/<gate>/round-<n>/questions.yaml (DRAFT v1)",
+  "description": "The answer sheet for one review round. The build writes it with every answer null and stops at the gate; a human fills in the answers and sign_off, commits and pushes; gos continue checks it is complete (see docs/design/project-yaml.md, Review flow) and resumes the build. This schema checks shape: null answers are valid here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "gate", "round", "created", "readme", "questions", "sign_off"],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "date": {"type": "string", "format": "date", "description": "YYYY-MM-DD, quoted in YAML."},
+    "common": {
+      "type": "object",
+      "required": ["id", "type", "question"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "type": {"enum": ["choice", "confirm_list", "free_text", "data_gap", "finding"]},
+        "question": {"type": "string", "minLength": 5},
+        "context": {"type": "string", "description": "One or two sentences; the detail is in the README."},
+        "evidence": {"type": "string", "description": "Anchor in the round README, e.g. README.md#premium-basis."},
+        "required": {"type": "boolean", "default": true},
+        "affects": {"type": "array", "items": {"type": "string"}},
+        "note": {"type": ["string", "null"], "description": "Reviewer's comment, required when answering 'other'."}
+      }
+    }
+  },
+  "properties": {
+    "version": {"const": 1},
+    "gate": {"enum": ["design", "data", "acceptance"]},
+    "round": {"type": "integer", "minimum": 1},
+    "build_run_id": {"type": ["string", "integer"]},
+    "created": {"$ref": "#/$defs/date"},
+    "readme": {"type": "string", "description": "Evidence file for this round, normally README.md in the same folder."},
+    "reviewers": {"type": "array", "items": {"type": "string"}},
+    "questions": {
+      "type": "array",
+      "items": {
+        "allOf": [{"$ref": "#/$defs/common"}],
+        "oneOf": [
+          {
+            "description": "Pick one option, or 'other' with a note.",
+            "properties": {
+              "type": {"const": "choice"},
+              "options": {"type": "array", "items": {"type": "string"}, "minItems": 2, "uniqueItems": true},
+              "recommended": {"type": "string"},
+              "answer": {"type": ["string", "null"]}
+            },
+            "required": ["options", "answer"]
+          },
+          {
+            "description": "Include or exclude each item, e.g. the proposed table scope.",
+            "properties": {
+              "type": {"const": "confirm_list"},
+              "items": {
+                "type": "array", "minItems": 1,
+                "items": {
+                  "type": "object", "additionalProperties": false, "required": ["value", "recommended", "answer"],
+                  "properties": {
+                    "value": {"type": "string"},
+                    "recommended": {"enum": ["include", "exclude"]},
+                    "reason": {"type": "string"},
+                    "answer": {"enum": ["include", "exclude", null]}
+                  }
+                }
+              },
+              "add": {"type": "array", "items": {"type": "string"}, "description": "Items the reviewer adds that the build did not propose."}
+            },
+            "required": ["items"]
+          },
+          {
+            "description": "Open answer.",
+            "properties": {"type": {"const": "free_text"}, "answer": {"type": ["string", "null"]}},
+            "required": ["answer"]
+          },
+          {
+            "description": "Missing data: who has it, and whether it will be provided.",
+            "properties": {
+              "type": {"const": "data_gap"},
+              "owner": {"type": "string"},
+              "request": {"type": "string"},
+              "answer": {"enum": ["provided", "not_available", "later", "proceed_without", null]},
+              "location": {"type": ["string", "null"], "description": "Where the data now is, when provided."}
+            },
+            "required": ["request", "answer"]
+          },
+          {
+            "description": "A finding to accept or act on: a reconciliation mismatch, a data quality issue, a benchmark answer.",
+            "properties": {
+              "type": {"const": "finding"},
+              "finding": {"type": "string"},
+              "recommended": {"enum": ["accept", "fix", "investigate"]},
+              "answer": {"enum": ["accept", "fix", "investigate", null]}
+            },
+            "required": ["finding", "answer"]
+          }
+        ],
+        "unevaluatedProperties": false
+      }
+    },
+    "sign_off": {
+      "type": "object", "additionalProperties": false,
+      "required": ["approve", "answered_by", "answered_on"],
+      "properties": {
+        "approve": {"type": ["boolean", "null"], "description": "true: proceed past the gate. false: run another round with these answers."},
+        "answered_by": {"type": ["string", "null"]},
+        "answered_on": {"oneOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
+        "comment": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

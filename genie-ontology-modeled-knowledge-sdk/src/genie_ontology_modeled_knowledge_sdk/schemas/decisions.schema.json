@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://databricks.com/genie-ontology/decisions.schema.json",
+  "title": "reviews/decisions.yaml (DRAFT v1)",
+  "description": "Ledger of every answered question, written by the build (never by hand) from project.yaml pinned_decisions and each signed-off review round. Sessions read it (via PROJECT_MEMORY.md Decisions) and must not contradict a current entry.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "decisions"],
+  "properties": {
+    "version": {"const": 1},
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "question", "answer", "source"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "question": {"type": "string"},
+          "answer": {"description": "The answer as given: a string, or for confirm_list the included values.", "type": ["string", "array", "boolean"]},
+          "note": {"type": "string"},
+          "source": {
+            "type": "object", "additionalProperties": false, "required": ["kind"],
+            "properties": {
+              "kind": {"enum": ["pinned", "review"]},
+              "gate": {"enum": ["design", "data", "acceptance"]},
+              "round": {"type": "integer", "minimum": 1},
+              "file": {"type": "string", "description": "e.g. reviews/gate1-design/round-1/questions.yaml"}
+            },
+            "if": {"properties": {"kind": {"const": "review"}}},
+            "then": {"required": ["gate", "round", "file"]}
+          },
+          "answered_by": {"type": "string"},
+          "answered_on": {"type": "string", "format": "date"},
+          "affects": {"type": "array", "items": {"type": "string"}},
+          "supersedes": {"type": "string", "description": "Source file of the earlier answer this one replaces (an answer changed in a later round)."}
+        }
+      }
+    }
+  }
+}

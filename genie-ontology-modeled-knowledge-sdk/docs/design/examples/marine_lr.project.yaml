@@ -1,0 +1,129 @@
+# project.yaml for the marine cargo loss ratio build (DRAFT v1 example).
+# Committed, secret-free. `gos-init --config project.yaml --env dev` writes sdk_config.json,
+# both bundle overrides files and the genie-build-waves vars file from it.
+# TODO markers are values we do not know yet (client owners, control files, production).
+version: 1
+
+project:
+  name: marine_lr
+  domain_name: marine_cargo_loss_ratio
+  # TODO: the client's own words. Placeholder written by us, not from the client.
+  request: >-
+    Give us marine cargo loss ratio by underwriting year, client and conveyance, gross and net of
+    recoveries, in original currency and USD. Track general average claims separately.
+  # Copied from the marine project's sdk_config.json.
+  domain_context: >-
+    Marine cargo loss ratio is incurred loss over earned premium, with claims grouped by conveyance —
+    vessel and voyage, or location for storage — rather than by occurrence, since the limit attaches
+    per conveyance rather than per event. There's normally a single limit subscribed horizontally
+    across carriers rather than a tower, so no allocation up layers is needed; the two decisions that
+    actually move the answer are whether loss is gross or net of recoveries, and whether the
+    denominator is final adjusted premium or still just the deposit, because open covers adjust
+    against declared values at year end. Development is short enough that mature years are genuinely
+    measurable, the exception being general average claims, which take years to adjust and should be
+    tracked as their own population.
+  owners:
+    business: [marine-business-owners]      # TODO: client group
+    data: [marine-data-owners]              # TODO: client group
+    engineering: [ethan.lee@databricks.com]
+
+toolkit:
+  sdk_version: 0.1.4                        # next release (session SDK pin, skills folder)
+  genie_build_waves_version: v0.2.0         # TODO: first tagged release of the fork
+
+sources:
+  # System grouping of today's 15 tables is our reading of the names: confirm with the data owner.
+  # Tables are listed because the first build already chose them. A first run can name only schemas
+  # or catalogs and let profiling propose the tables (see first_run.project.yaml).
+  systems:
+    - name: Eclipse
+      description: Claims, participations and financial movements
+      tables:
+        - crb_we_di_uat.raw.eclipse_loss
+        - crb_we_di_uat.transform.stg__eclipse_loss
+        - crb_we_di_uat.transform.int__eclipse_claims_rebuilt
+        - crb_we_di_uat.transform.int__eclipse_participations_rebuilt
+    - name: PAS
+      description: Policies, insured parties and premium
+      tables:
+        - crb_we_di_uat.raw.pas_policy
+        - crb_we_di_uat.raw.client_party
+    - name: Placement store (published layer)
+      description: Published claims, policy links and claims statistics
+      tables:
+        - crb_we_di_uat.published.claim_policy
+        - crb_we_di_uat.published.loss_claims
+        - crb_we_di_uat.published.loss_claims_financial_detail
+        - crb_we_di_uat.published.claims_stats_claim_lines
+        - crb_we_di_uat.published.claims_stats_policy_summary
+    - name: Reference data
+      tables:
+        - crb_we_di_uat.raw.fx_rates
+    - name: Data quality results
+      description: Contract, reconciliation test and report-parse results that certify the published tables
+      tables:
+        - crb_we_di_uat.published.contract_check_results
+        - crb_we_di_uat.published.test_results
+        - crb_we_di_uat.published.report_parse_results
+  context: []                               # TODO: volume folder with underwriting / claims guides
+  dashboards: []
+
+data_engineering:
+  enabled: true
+  pipeline_bundle_dir: data-pipelines
+  reconciliation:
+    controls:
+      - name: client_incurred_claims
+        path: claims/incurred_by_client/     # relative to environments.<env>.controls_root
+        format: csv
+        authority: authoritative            # TODO: confirm with the client (open decision 3.12)
+        keys: [client_id, underwriting_year]
+        measures: [incurred, paid, outstanding]
+        currency: native
+        as_of: "2026-11-30"                 # TODO: extract date of the files (quote dates)
+        tolerance: {relative: 0.001, absolute: 1.00}
+
+# Questions are not configured here: each gate writes them to reviews/<gate>/round-<n>/questions.yaml
+# and the answers collect in reviews/decisions.yaml. Only answers known before the build go here.
+# pinned_decisions:
+#   - id: loss_basis
+#     question: Gross or net of recoveries by default?
+#     answer: Net of recoveries; gross available as a separate measure
+#     decided_by: marine-data-owners
+
+ontology:
+  max_metric_views_per_agent: 30
+  pages_status: DRAFT
+  benchmark:
+    holdout_share: 0.2
+
+gates:                                      # optional; reviewers are named in each round's README
+  design: {reviewers: [marine-data-owners, ethan.lee@databricks.com], max_rounds: 3}
+  data: {reviewers: [marine-data-owners]}
+  acceptance: {reviewers: [marine-business-owners]}
+
+build:
+  branch: genie-build-marine_lr
+  instance_suffix: -marine-lr
+  run_as: user
+
+environments:
+  dev:
+    workspace_host: https://adb-7405610132179364.4.azuredatabricks.net
+    bundle_target: dev
+    warehouse_id: 5515d771ccfdc65c
+    target: {catalog: crb_we_marine_uat, schema: transform}
+    conformed: {catalog: crb_we_marine_uat, schema: conformed}
+    sdk: {catalog: crb_we_genie_build_waves_uat, schema: dev_ethan_lee_ontology_sdk}
+    readers: [ethan.lee@databricks.com]
+    curators: [ethan.lee@databricks.com]
+    pages_domain: domains/149e004d-c6b2-4843-908f-f2dd4de14f31
+    controls_root: /Volumes/crb_we_marine_uat/controls/reconciliation   # TODO: real volume
+  # prd:                                    # TODO: filled in for promotion (section 3.10)
+  #   workspace_host: https://<prod workspace>
+  #   bundle_target: prd
+  #   warehouse_id: <id>
+  #   target: {catalog: crb_we_marine_prd, schema: transform}
+  #   source_catalog_map: {crb_we_di_uat: crb_we_di_prd}
+  #   sdk: {catalog: <platform catalog>, schema: ontology_sdk}
+  #   readers: [marine-analysts]

@@ -1,0 +1,35 @@
+# project.yaml for a FIRST run (DRAFT v1 example): what an engineer writes before any build.
+# Sources are named by schema only: profiling proposes the tables and Gate 1 asks you to confirm
+# them (reviews/gate1-design/round-1/questions.yaml). No questions here: each gate writes its own,
+# you answer them after a git pull, and the answers collect in reviews/decisions.yaml.
+version: 1
+
+project:
+  name: marine_lr
+  domain_name: marine_cargo_loss_ratio
+  request: >-
+    Give us marine cargo loss ratio by underwriting year, client and conveyance, gross and net of
+    recoveries. Track general average claims separately.
+  domain_context: >-
+    Marine cargo loss ratio is incurred loss over earned premium, with claims grouped by conveyance
+    (vessel and voyage, or location for storage) rather than by occurrence.
+  owners:
+    engineering: [ethan.lee@databricks.com]
+
+sources:
+  systems:
+    - name: Claims and policy sources
+      # Schema level keeps profiling focused; a whole catalog also works (catalogs: [crb_we_di_uat])
+      # but profiles everything in it.
+      schemas: [crb_we_di_uat.raw, crb_we_di_uat.published]
+
+data_engineering:
+  enabled: true
+
+environments:
+  dev:
+    workspace_host: https://adb-7405610132179364.4.azuredatabricks.net
+    warehouse_id: 5515d771ccfdc65c
+    target: {catalog: crb_we_marine_uat, schema: transform}
+    conformed: {catalog: crb_we_marine_uat, schema: conformed}
+    sdk: {catalog: crb_we_genie_build_waves_uat, schema: dev_ethan_lee_ontology_sdk}

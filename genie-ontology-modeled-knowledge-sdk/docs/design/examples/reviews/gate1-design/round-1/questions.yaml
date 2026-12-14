@@ -1,0 +1,73 @@
+# reviews/gate1-design/round-1/questions.yaml (DRAFT v1 example)
+# Written by the build at the end of research and profiling, every answer null.
+# To answer: git pull, fill in each `answer` and `sign_off`, commit, push, then `gos continue`.
+# Evidence for each question is in README.md (same folder).
+# Illustrative: questions come from the first marine build; the table list is shortened.
+version: 1
+gate: design
+round: 1
+build_run_id: "000000000000000"
+created: "2027-01-05"
+readme: README.md
+reviewers: [ethan.lee@databricks.com]
+
+questions:
+  - id: source_table_scope
+    type: confirm_list
+    question: Which tables should the build use? Profiling proposes these from the schemas in project.yaml.
+    evidence: README.md#proposed-scope
+    items:
+      - value: crb_we_di_uat.raw.pas_policy
+        recommended: include
+        reason: Only source of premium; joins to claim_policy on policy_id (match rate in README)
+        answer: null
+      - value: crb_we_di_uat.published.loss_claims_financial_detail
+        recommended: include
+        reason: Incurred, paid and outstanding by movement; use is_current rows
+        answer: null
+      - value: crb_we_di_uat.published.claims_stats_policy_summary
+        recommended: exclude
+        reason: Pre-aggregated loss_ratio column; averaging it gives the wrong answer
+        answer: null
+    add: []
+
+  - id: gross_premium_basis
+    type: choice
+    question: Is pas_policy.gross_premium the deposit premium or the final adjusted premium?
+    context: Open covers adjust against declared values at year end, so this changes the denominator.
+    evidence: README.md#premium-basis
+    options: [deposit, final_adjusted, mixed, other]
+    recommended: final_adjusted
+    affects: [crb_we_di_uat.raw.pas_policy.gross_premium, earned premium]
+    answer: null
+    note: null
+
+  - id: data_quality_tables_in_agent
+    type: choice
+    question: Should the data quality result tables be visible to Genie Agent users, or used only by the build?
+    evidence: README.md#data-quality-tables
+    options: [visible, build_only]
+    recommended: build_only
+    affects: [crb_we_di_uat.published.contract_check_results, crb_we_di_uat.published.test_results, crb_we_di_uat.published.report_parse_results]
+    answer: null
+
+  - id: broker_office_meaning
+    type: free_text
+    question: What does "broker office" mean in your reports? The client name, or a separate office dimension?
+    evidence: README.md#broker-office
+    answer: null
+
+  - id: underwriting_guides
+    type: data_gap
+    question: Are there underwriting or claims guides the build should read for definitions?
+    owner: marine-data-owners
+    request: A volume folder with the current underwriting and claims handling guides
+    required: false
+    answer: null
+    location: null
+
+sign_off:
+  approve: null          # true: proceed to the pipeline build. false: another design round with these answers.
+  answered_by: null
+  answered_on: null
+  comment: null
