@@ -91,6 +91,10 @@ targets:
     default: true
     workspace:
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}${var.instance_suffix}/${bundle.target}
+      # Copy the bundle files into this instance's root_path. Without it, a development deploy
+      # from a workspace folder is source-linked: every job, the gate notebook and skills_dir point
+      # into the live checkout, so editing or switching branches there changes running builds.
+      sync_mode: overwrite
     variables:
       # Example placeholders — override at deploy time with --var flags.
       # These exist so `bundle validate` passes without --var.
@@ -112,6 +116,7 @@ targets:
     #     service_principal_name: <application-id>
     workspace:
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}${var.instance_suffix}/${bundle.target}
+      sync_mode: overwrite  # always copy files into the instance (never source-linked)
     variables:
       # Example placeholders — override at deploy time with --var flags.
       build_root: /Workspace/Users/you@example.com/my-project
