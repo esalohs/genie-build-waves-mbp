@@ -353,3 +353,42 @@ def test_vendored_loader_imports_sdk(tmp_path):
         for k in [k for k in sys.modules if is_sdk(k)]:
             del sys.modules[k]
         sys.modules.update(saved)
+
+
+TEMPLATES = TEMPLATE.parent
+
+
+def for_each_notebooks(templates_root: Path = TEMPLATES) -> list[Path]:
+    """Notebooks run as the inner task of a ``for_each_task`` in any template job."""
+    found: list[Path] = []
+    for res in sorted(templates_root.glob("*/resources/*.yml")):
+        for job in ((_load(res).get("resources") or {}).get("jobs") or {}).values():
+            for task in job.get("tasks") or []:
+                inner = (task.get("for_each_task") or {}).get("task") or {}
+                nb = (inner.get("notebook_task") or {}).get("notebook_path")
+                if nb:
+                    found.append((res.parent / nb).resolve())
+    return found
+
+
+def task_values_set_calls(code: str) -> list[str]:
+    """Lines that call ``dbutils.jobs.taskValues.set`` (comments ignored)."""
+    return [ln.strip() for ln in code.splitlines() if "taskValues.set(" in ln.split("#", 1)[0]]
+
+
+def test_for_each_notebooks_do_not_set_task_values():
+    # Jobs rejects dbutils.jobs.taskValues.set inside a for-each iteration (INVALID_PARAMETER_VALUE):
+    # every register_each_mv iteration failed after creating its view (friction item 14).
+    notebooks = for_each_notebooks()
+    assert notebooks, "expected at least one for_each notebook (register_single_mv)"
+    for nb in notebooks:
+        assert nb.is_file(), nb
+        cells = json.loads(nb.read_text())["cells"]
+        code = "\n".join("".join(c["source"]) for c in cells if c.get("cell_type") == "code")
+        assert not task_values_set_calls(code), f"{nb.name} sets task values inside a for_each iteration"
+
+
+def test_task_values_set_detector_catches_the_build_1_bug():
+    old = 'dbutils.jobs.taskValues.set(key="result", value=json.dumps(summary))\ndbutils.notebook.exit("ok")'
+    assert task_values_set_calls(old) == ['dbutils.jobs.taskValues.set(key="result", value=json.dumps(summary))']
+    assert task_values_set_calls("# dbutils.jobs.taskValues.set(key='x', value=1)") == []

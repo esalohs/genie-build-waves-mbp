@@ -13,5 +13,5 @@
     "samples.tpch.nation",
     "samples.tpch.region"
   ],
-  "max_metric_views_per_agent": 50
+  "max_metric_views_per_agent": 30
 }

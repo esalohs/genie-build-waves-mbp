@@ -12,6 +12,8 @@
 **/.rendered/
 
 # Python
+# uv.lock: written when notebooks in this folder run on serverless (environment sync); not a project lock file.
+uv.lock
 __pycache__/
 *.pyc
 .pytest_cache/

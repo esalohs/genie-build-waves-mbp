@@ -9,7 +9,7 @@ This folder is a Genie Ontology run project for the public `samples.tpch` data s
 * `domain_name`: `tpch_supply_chain`
 * `source_tables`: `samples.tpch.{customer,orders,lineitem,part,partsupp,supplier,nation,region}`
 * `target_catalog`: `main`, `target_schema`: `ontology_tpch`. These are documented example values. The real dev catalog and schema come from the gitignored bundle overrides at deploy time
-* `max_metric_views_per_agent`: `50` (agents are split at `min(value, 30)`, so this now raises a config warning; build-1 observation 4)
+* `max_metric_views_per_agent`: `30` (the Genie Agent data source limit; agents are split at `min(value, 30)`)
 
 `samples` is read-only. Metric view `source:` references stay `${source_catalog}.${source_schema}` (bundle variables, `samples` / `tpch` in the `dev` target), and registration writes into the overrides' catalog.
 

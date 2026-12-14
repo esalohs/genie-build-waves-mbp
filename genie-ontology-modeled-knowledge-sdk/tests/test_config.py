@@ -135,7 +135,7 @@ def test_config_from_dict_applies_defaults(tpch_config):
     del tpch_config["max_metric_views_per_agent"]
     cfg = config_from_dict(tpch_config)
     assert isinstance(cfg, SdkConfig)
-    assert cfg.max_metric_views_per_agent == DEFAULT_MAX_METRIC_VIEWS_PER_AGENT == 50
+    assert cfg.max_metric_views_per_agent == DEFAULT_MAX_METRIC_VIEWS_PER_AGENT == 30
     assert cfg.source_catalogs == [] and cfg.warehouse_id is None
     assert cfg.source_tables == [f"samples.tpch.{t}" for t in TPCH_TABLES]
 
@@ -191,6 +191,36 @@ def test_expand_tables_from_schemas_and_catalogs(fake_ws):
     assert not any(".information_schema." in t for t in from_catalog)
     assert len(from_catalog) == len(TPCH_TABLES) + 1
     assert from_catalog == sorted(set(from_catalog))
+
+
+def test_expand_tables_skips_sdp_internal_tables():
+    # Friction item 10: schema sweeps picked up pipeline internals next to the real tables.
+    ws = FakeWorkspaceClient(data={"c": {"raw": ["claims", "__materialization_mat_abc_claims_1", "event_log_0123"]}})
+    base = {"target_catalog": "t", "target_schema": "s", "domain_name": "d", "domain_context": "x"}
+    assert expand_tables({**base, "source_schemas": ["c.raw"]}, ws) == ["c.raw.claims"]
+    assert expand_tables({**base, "source_catalogs": ["c"]}, ws) == ["c.raw.claims"]
+    # An explicitly listed table is kept as given.
+    assert "c.raw.event_log_0123" in expand_tables({**base, "source_tables": ["c.raw.event_log_0123"]}, ws)
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("target_schema", "crb_we_marine_uat.transform"),
+        ("target_catalog", "a.b"),
+        ("source_catalog_for_reads", "cat.schema"),
+        ("source_schema_for_reads", "cat.schema"),
+    ],
+)
+def test_validate_config_rejects_qualified_single_names(tpch_config, key, value):
+    # Friction item 10: a catalog-qualified schema name would render 4-part object names.
+    errors = validate_config(dict(tpch_config, **{key: value}))
+    assert any(e.startswith(f"{key}:") and "single name" in e for e in errors)
+
+
+def test_validate_config_rejects_qualified_source_catalog(tpch_config):
+    errors = validate_config(dict(tpch_config, source_catalogs=["samples.tpch"]))
+    assert any(e.startswith("source_catalogs[0]") for e in errors)
 
 
 # --- check_access ---------------------------------------------------------------

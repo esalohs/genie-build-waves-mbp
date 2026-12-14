@@ -67,7 +67,7 @@
       "description": "SQL warehouse for registration and deployment."
     },
     "max_metric_views_per_agent": {
-      "type": "integer", "minimum": 1, "default": 50,
+      "type": "integer", "minimum": 1, "default": 30,
       "description": "Threshold for splitting Genie Agents by subdomain."
     },
     "project_root": {

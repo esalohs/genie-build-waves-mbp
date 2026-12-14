@@ -737,7 +737,7 @@ def vars_file_values(inputs: ProjectInputs | dict[str, Any]) -> dict[str, str]:
     root = p.project_dir.rstrip("/")
     name = p.project_name or Path(root).name
     suffix = p.instance_suffix or "-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-    return {
+    values = {
         "project_name": name,
         "instance_suffix": suffix,
         "build_root": root,
@@ -746,6 +746,11 @@ def vars_file_values(inputs: ProjectInputs | dict[str, Any]) -> dict[str, str]:
         "skills_catalog": p.skills_catalog,
         "skills_schema": p.skills_schema,
     }
+    if p.skills_schema:
+        # The skills schema is the SDK schema the SDK bundle already created: genie-build-waves
+        # must not try to create it (its create_skills_schema default is "true").
+        values["create_skills_schema"] = "false"
+    return values
 
 
 def write_vars_file(path: str | Path, inputs: ProjectInputs | dict[str, Any], force: bool = False) -> WriteResult:

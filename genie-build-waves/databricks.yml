@@ -105,11 +105,13 @@ targets:
 
   prod:
     mode: production
+    # No host here: the CLI uses the workspace of the current profile / environment.
+    # run_as defaults to the deploying identity. To run builds as a service principal, deploy
+    # as that principal (e.g. from CI) or add:
+    #   run_as:
+    #     service_principal_name: <application-id>
     workspace:
-      host: https://fevm-hls-fde.cloud.databricks.com
-      root_path: /Users/matthew.giglia@databricks.com/.bundle/${bundle.name}${var.instance_suffix}/${bundle.target}
-    run_as:
-      user_name: matthew.giglia@databricks.com
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}${var.instance_suffix}/${bundle.target}
     variables:
       # Example placeholders — override at deploy time with --var flags.
       build_root: /Workspace/Users/you@example.com/my-project

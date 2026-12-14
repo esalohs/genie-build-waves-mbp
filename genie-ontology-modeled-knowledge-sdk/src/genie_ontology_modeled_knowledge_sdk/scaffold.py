@@ -237,6 +237,26 @@ def _render_bytes(data: bytes, values: dict[str, str]) -> bytes:
     return render_tokens(text, values).encode("utf-8")
 
 
+# Project-root .gitignore: genie-build-waves writes .build-status/ (status and gate files, never
+# committed) into build_root; bundle state and rendered agent files are workspace-specific.
+PROJECT_GITIGNORE = (
+    "# genie-build-waves status and gate files (never committed)\n"
+    ".build-status/\n"
+    "\n"
+    "# Bundle local state and variable-overrides.json (workspace-specific values)\n"
+    ".databricks/\n"
+    "**/.databricks/\n"
+    "\n"
+    "# Rendered Genie Agent files (resolved catalog/schema names)\n"
+    "**/.rendered/\n"
+    "\n"
+    "# Python and serverless environment sync\n"
+    "__pycache__/\n"
+    "*.pyc\n"
+    "uv.lock\n"
+)
+
+
 def _iter_files(root: Path) -> Iterator[Path]:
     """Yield template files under ``root`` (sorted), skipping protected/cache dirs."""
     for p in sorted(root.rglob("*")):
@@ -336,6 +356,7 @@ def _plan(sdk_root: Path, cfg: SdkConfig, values: dict[str, str], vendor: bool =
 
     config_text = json.dumps(cfg.to_dict(), indent=2) + "\n"
     out.append((Path("sdk_config.json"), config_text.encode("utf-8")))
+    out.append((Path(".gitignore"), PROJECT_GITIGNORE.encode("utf-8")))
 
     for d in DOCS_DIRS:
         out.append((Path("docs") / d / ".gitkeep", b""))
