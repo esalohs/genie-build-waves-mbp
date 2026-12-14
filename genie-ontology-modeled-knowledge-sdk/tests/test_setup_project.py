@@ -472,6 +472,20 @@ def test_init_notebook_required_widgets_empty():
     assert code.count("sys.path") == 1  # the guarded developer fallback only
 
 
+SDK_ROOT = NB.parent
+_NOTEBOOKS = sorted(p for d in ("notebooks", "templates", "examples") for p in (SDK_ROOT / d).rglob("*.ipynb"))
+
+
+@pytest.mark.parametrize("nb", _NOTEBOOKS, ids=lambda p: p.relative_to(SDK_ROOT).as_posix())
+def test_committed_notebooks_store_no_widget_values_or_outputs(nb):
+    # Databricks saves each user's widget values into the notebook file; committed, they reappear for
+    # every engineer (TPC-H values and the old default 50 showed up in a marine setup, friction item 5).
+    data = json.loads(nb.read_text(encoding="utf-8"))
+    meta = data.get("metadata", {}).get("application/vnd.databricks.v1+notebook", {})
+    assert not meta.get("widgets"), f"{nb.name} stores widget state: clear notebook metadata 'widgets'"
+    assert not any(c.get("outputs") for c in data["cells"]), f"{nb.name} stores cell outputs"
+
+
 def test_setup_sdk_notebook_widgets():
     code = _code(NB / "setup_sdk.ipynb")
     assert 'dbutils.widgets.text("sdk_catalog", "",' in code
