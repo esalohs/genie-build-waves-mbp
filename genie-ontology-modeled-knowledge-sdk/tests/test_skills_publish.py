@@ -217,6 +217,25 @@ def test_scaffold_records_skills_location(tmp_path, tpch_config):
     assert "`cat.sch.ontology_tuning`" in memory and "`cat.sch.ontology_deep_eda`" in memory
 
 
+def test_scaffold_pins_session_sdk_install_to_released_wheel(tmp_path, tpch_config):
+    # Friction item 16: with no rule, a marine session installed the SDK from the checkout.
+    from genie_ontology_modeled_knowledge_sdk import __version__
+    from genie_ontology_modeled_knowledge_sdk.scaffold import scaffold_project
+
+    skills = {"catalog": "cat", "schema": "sch", "ids": ["ontology_tuning"]}
+    target = tmp_path / "proj"
+    scaffold_project(dict(tpch_config, skills=skills), target, SDK_ROOT)
+    memory = (target / "PROJECT_MEMORY.md").read_text(encoding="utf-8")
+    wheel = f"/Volumes/cat/sch/sdk_wheels/releases/{__version__}/genie_ontology_modeled_knowledge_sdk-{__version__}-py3-none-any.whl"
+    assert "## Installing the SDK in a session" in memory
+    assert f"`%pip install {wheel}`" in memory
+    assert "Never `pip install` the SDK checkout" in memory
+
+    vendored = tmp_path / "vendored"
+    scaffold_project(dict(tpch_config, skills=skills), vendored, SDK_ROOT, vendor=True)
+    assert "## Installing the SDK in a session" not in (vendored / "PROJECT_MEMORY.md").read_text(encoding="utf-8")
+
+
 def test_scaffold_without_skills_adds_no_section(tmp_path, tpch_config):
     from genie_ontology_modeled_knowledge_sdk.scaffold import scaffold_project
 

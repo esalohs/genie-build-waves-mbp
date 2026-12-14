@@ -286,8 +286,15 @@ def _is_protected(rel: Path) -> bool:
     return any(part in PROTECTED_DIRS for part in rel.parts)
 
 
-def skills_memory_section(skills: dict[str, Any]) -> str:
-    """``PROJECT_MEMORY.md`` section recording where the SDK skills are published (build-1 R1)."""
+def sdk_wheel_path(catalog: str, schema: str, sdk_version: str) -> str:
+    """Released wheel in the SDK schema's ``sdk_wheels`` volume (the skills schema is the SDK schema)."""
+    name = f"genie_ontology_modeled_knowledge_sdk-{sdk_version}-py3-none-any.whl"
+    return f"/Volumes/{catalog}/{schema}/sdk_wheels/releases/{sdk_version}/{name}"
+
+
+def skills_memory_section(skills: dict[str, Any], sdk_version: str | None = None) -> str:
+    """``PROJECT_MEMORY.md`` sections: where the SDK skills are published (build-1 R1) and, when
+    ``sdk_version`` is given (wheel mode), the one wheel sessions install the SDK from."""
     catalog, schema = skills["catalog"], skills["schema"]
     lines = [
         "## SDK skills",
@@ -299,6 +306,20 @@ def skills_memory_section(skills: dict[str, Any]) -> str:
         "",
     ]
     lines += [f"* `{catalog}.{schema}.{i}`" for i in skills.get("ids") or []]
+    if sdk_version:
+        # Without this, a session picked its own install source and one used the checkout
+        # (marine build, session 02; friction item 16).
+        lines += [
+            "",
+            "## Installing the SDK in a session",
+            "",
+            "Install the SDK only from the released wheel, then restart Python:",
+            "",
+            f"`%pip install {sdk_wheel_path(catalog, schema, sdk_version)}`",
+            "",
+            "Never `pip install` the SDK checkout or add it to `sys.path`. If the wheel cannot be read, "
+            "end the session `blocked` with the error. Record the installed `__version__` in the session summary.",
+        ]
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -346,7 +367,7 @@ def _plan(sdk_root: Path, cfg: SdkConfig, values: dict[str, str], vendor: bool =
         raise FileNotFoundError(f"run kit file missing: {memory}")
     memory_bytes = _render_bytes(memory.read_bytes(), values)
     if cfg.skills:
-        memory_bytes = memory_bytes.rstrip(b"\n") + b"\n\n" + skills_memory_section(cfg.skills).encode("utf-8")
+        memory_bytes = memory_bytes.rstrip(b"\n") + b"\n\n" + skills_memory_section(cfg.skills, None if vendor else values.get("sdk_version")).encode("utf-8")
     out.append((Path("PROJECT_MEMORY.md"), memory_bytes))
 
     if vendor:
