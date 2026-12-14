@@ -83,6 +83,14 @@ def test_layout(project):
     assert not (target / "docs" / "plans" / "PROJECT_MEMORY.md").exists()
 
 
+def test_project_gitignore_covers_build_status(project):
+    # Friction item 19: genie-build-waves writes .build-status/ into build_root; it must never be committed.
+    target, _ = project
+    lines = (target / ".gitignore").read_text().splitlines()
+    for pattern in (".build-status/", ".databricks/", "**/.rendered/", "uv.lock"):
+        assert pattern in lines, pattern
+
+
 def test_every_plan_file_in_manifest_exists(project):
     target, _ = project
     manifest = json.loads((target / "docs" / "plans" / "waves.json").read_text())
