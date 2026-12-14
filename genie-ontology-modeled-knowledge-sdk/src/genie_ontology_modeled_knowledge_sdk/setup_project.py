@@ -39,7 +39,10 @@ MV_BUNDLE = "ontology-metric-views"
 AGENTS_BUNDLE = "ontology-genie-agents"
 OVERRIDES_FILE = "variable-overrides.json"
 WHEEL_NAME = "genie_ontology_modeled_knowledge_sdk-{version}-py3-none-any.whl"
-DEFAULT_WHEEL_SUBPATH = ".internal"  # stable CLI upload path (docs/distribution/wheel_publish.md)
+# Versioned release folder the sdk_release job writes and later deploys keep. Not `.internal/`: the
+# CLI's upload folder holds only the latest deploy, so a pinned older version disappears from it
+# (docs/distribution/wheel_publish.md). `{version}` is filled from sdk_version.
+DEFAULT_WHEEL_SUBPATH = "releases/{version}"
 
 # The six SDK skills (ci/skills.yaml ids).
 DEFAULT_SKILL_IDS = (
@@ -202,7 +205,7 @@ class ProjectInputs:
     def wheel_path(self) -> str:
         if not (self.sdk_volume_path and self.sdk_version):
             return ""
-        sub = self.sdk_wheel_subpath.strip("/")
+        sub = self.sdk_wheel_subpath.replace("{version}", self.sdk_version).strip("/")
         base = self.sdk_volume_path.rstrip("/")
         name = WHEEL_NAME.format(version=self.sdk_version)
         return f"{base}/{sub}/{name}" if sub else f"{base}/{name}"
@@ -669,16 +672,20 @@ def check_prereqs(ws: Any, inputs: ProjectInputs | dict[str, Any]) -> list[Check
     else:
         wheel = p.wheel_path()
         folder, name = wheel.rsplit("/", 1)
+        release = (f"deploy the SDK bundle at {p.sdk_version}, then run its sdk_release job "
+                   "(it copies the deployed wheel to releases/<version>/)")
         try:
             names = {_text(getattr(e, "name", "")) or _text(getattr(e, "path", "")).rsplit("/", 1)[-1]
                      for e in ws.files.list_directory_contents(folder)}
             if name in names:
                 checks.append(Check("sdk_wheel", PASS, f"{wheel} readable"))
             else:
-                detail = f"{name} not in {folder}: deploy the SDK bundle for {p.sdk_version}"
-                checks.append(Check("sdk_wheel", ACTION, detail))
+                checks.append(Check("sdk_wheel", ACTION, f"{name} not in {folder}: {release}"))
         except Exception as e:  # noqa: BLE001
-            checks.append(Check("sdk_wheel", ACTION, f"{folder} not readable ({_err(e)}); needs READ VOLUME"))
+            if _is_not_found(e):  # the version's release folder does not exist yet: not a permissions problem
+                checks.append(Check("sdk_wheel", ACTION, f"{folder} does not exist: {release}"))
+            else:
+                checks.append(Check("sdk_wheel", ACTION, f"{folder} not readable ({_err(e)}); needs READ VOLUME"))
     return checks
 
 

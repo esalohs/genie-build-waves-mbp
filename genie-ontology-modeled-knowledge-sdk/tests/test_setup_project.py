@@ -107,7 +107,7 @@ def _ws(**kw) -> SetupFakeWorkspace:
         privileges={("catalog", "cat_a"): {"CREATE_SCHEMA", "USE_CATALOG"}},
         repos={"/Users/jane.doe@example.com/repo": "jd-genie-feature"},
         skills=[f"cat_a.dev_jane_doe_ontology_sdk.{i}" for i in sp.DEFAULT_SKILL_IDS],
-        volume_dirs={f"{SDK_VOLUME}/.internal": ["genie_ontology_modeled_knowledge_sdk-0.1.0-py3-none-any.whl"]},
+        volume_dirs={f"{SDK_VOLUME}/releases/0.1.0": ["genie_ontology_modeled_knowledge_sdk-0.1.0-py3-none-any.whl"]},
     )
     base.update(kw)
     return SetupFakeWorkspace(**base)
@@ -445,6 +445,26 @@ def test_check_prereqs_wrong_branch_and_missing_wheel_version(tmp_path):
     checks = _by_name(sp.check_prereqs(_ws(), inputs))
     assert "expected 'other'" in checks["git_folder"].detail
     assert checks["sdk_wheel"].status == sp.ACTION and "9.9.9" in checks["sdk_wheel"].detail
+
+
+def test_wheel_check_reads_the_release_folder_not_internal(tmp_path):
+    # .internal/ holds only the latest deploy; the released wheel is in releases/<version>/.
+    wheel = "genie_ontology_modeled_knowledge_sdk-0.1.0-py3-none-any.whl"
+    inputs = _project(tmp_path, project_dir="/Users/jane.doe@example.com/repo")
+    ok = _by_name(sp.check_prereqs(_ws(), inputs))["sdk_wheel"]
+    assert ok.status == sp.PASS and ok.detail == f"{SDK_VOLUME}/releases/0.1.0/{wheel} readable"
+    only_internal = _by_name(sp.check_prereqs(_ws(volume_dirs={f"{SDK_VOLUME}/.internal": [wheel]}), inputs))["sdk_wheel"]
+    assert only_internal.status == sp.ACTION
+    assert f"{SDK_VOLUME}/releases/0.1.0" in only_internal.detail and "sdk_release" in only_internal.detail
+    explicit = _project(tmp_path, project_dir="/Users/jane.doe@example.com/repo", sdk_wheel_subpath=".internal")
+    assert _by_name(sp.check_prereqs(_ws(volume_dirs={f"{SDK_VOLUME}/.internal": [wheel]}), explicit))["sdk_wheel"].status == sp.PASS
+
+
+def test_run_kit_wheel_prereq_points_at_the_release_folder():
+    m = json.loads((Path(__file__).resolve().parents[1] / "templates/run/waves.json").read_text())
+    prereq = next(p for w in m["waves"] for p in w.get("manual_prereqs") or [] if p["session_id"] == "P-wheel")
+    assert "<sdk_volume_path>/releases/{{sdk_version}}/" in prereq["done_when"]
+    assert ".internal" not in prereq["done_when"] and "sdk_release" in prereq["title"]
 
 
 # ---------------------------------------------------------------------------

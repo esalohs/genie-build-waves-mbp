@@ -131,7 +131,7 @@
       "wave_id": "3",
       "name": "Metric View Registration",
       "manual_prereqs": [
-        {"session_id": "P-wheel", "title": "Owner publishes the SDK wheel genie_ontology_modeled_knowledge_sdk-{{sdk_version}}-py3-none-any.whl to the SDK sdk_wheels volume, sets sdk_volume_path in ontology-metric-views/.databricks/bundle/{{bundle_target}}/variable-overrides.json, and grants READ VOLUME on it to the project's run-as principals and the genie-build-waves run-as user", "plan_file": "plans/06_metric_view_registration.md", "done_when": "<sdk_volume_path>/.internal/genie_ontology_modeled_knowledge_sdk-{{sdk_version}}-py3-none-any.whl exists and the build's run-as user can read it"}
+        {"session_id": "P-wheel", "title": "Owner releases the SDK wheel genie_ontology_modeled_knowledge_sdk-{{sdk_version}}-py3-none-any.whl to the SDK sdk_wheels volume (bundle deploy, then the sdk_release job), sets sdk_volume_path in ontology-metric-views/.databricks/bundle/{{bundle_target}}/variable-overrides.json, and grants READ VOLUME on it to the project's run-as principals and the genie-build-waves run-as user", "plan_file": "plans/06_metric_view_registration.md", "done_when": "<sdk_volume_path>/releases/{{sdk_version}}/genie_ontology_modeled_knowledge_sdk-{{sdk_version}}-py3-none-any.whl exists and the build's run-as user can read it"}
       ],
       "gate": [
         "All session status files have status pass",
