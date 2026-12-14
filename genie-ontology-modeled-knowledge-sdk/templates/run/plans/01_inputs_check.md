@@ -17,6 +17,7 @@ Confirm the run inputs for `{{project_name}}` (domain `{{domain_name}}`) are val
 
 ## Acceptance Criteria
 - [ ] `validate_config` returns 0 errors.
+- [ ] The six SDK skills (`ontology-domain-research`, `ontology-context-extraction`, `ontology-deep-eda`, `ontology-mv-synthesis`, `ontology-agent-curation`, `ontology-tuning`) are in your skill list. Otherwise stop with `status: "blocked"`: the owner runs `wtw-agentic-de install-skills --job-id <build job>`.
 - [ ] `docs/inputs_report.md` lists every expanded source table.
 - [ ] `## Access problems` says `none`. Otherwise stop with `status: "blocked"` and name the missing access in `blocking` (an owner action).
 

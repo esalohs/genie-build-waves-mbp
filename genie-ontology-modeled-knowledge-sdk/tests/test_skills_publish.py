@@ -214,7 +214,12 @@ def test_scaffold_records_skills_location(tmp_path, tpch_config):
     assert json.loads((target / "sdk_config.json").read_text(encoding="utf-8"))["skills"] == skills
     memory = (target / "PROJECT_MEMORY.md").read_text(encoding="utf-8")
     assert "## SDK skills" in memory
-    assert "`cat.sch.ontology_tuning`" in memory and "`cat.sch.ontology_deep_eda`" in memory
+    # Friction item 16: Genie Code sessions load the skills by name from the run-as user's
+    # .assistant/skills folder (installed by install-skills), never from UC ids or a checkout.
+    assert "`ontology-tuning`" in memory and "`ontology-deep-eda`" in memory
+    assert "wtw-agentic-de install-skills" in memory and "/.assistant/skills/" in memory
+    assert "Never read skills from an SDK checkout" in memory
+    assert "`cat.sch.ontology_tuning`" not in memory
 
 
 def test_scaffold_pins_session_sdk_install_to_released_wheel(tmp_path, tpch_config):

@@ -75,7 +75,7 @@ Package layout and module contracts: [docs/design/sdk-layout.md](docs/design/sdk
 | [ontology-agent-curation](skills/ontology-agent-curation/SKILL.md) | `.geniespace.json` agents, sample questions, example SQL |
 | [ontology-tuning](skills/ontology-tuning/SKILL.md) | benchmark, metric-view-first tuning plan |
 
-Build 1 publishes the skills to Unity Catalog (`notebooks/publish_skills`); sessions load them by Unity Catalog id or fall back to the workspace folder ([docs/skills/README.md](docs/skills/README.md)). A skill published while a job task runs is not visible to that task, and the customer-path child sessions all used the fallback ([build-1 observations](docs/build-1-observations.md) rows 22 and 37). Overlap with platform skills and precedence: [skills/README.md](skills/README.md).
+Build sessions load the skills as Genie Code user skills of the build job's run-as identity: `wtw-agentic-de install-skills --job-id <build job>` copies them from the installed wheel (which ships them as `_skills/`) to `/Users/<run-as>/.assistant/skills/<name>/` with an `SDK_VERSION` marker, and `wtw-agentic-de build` refuses to start when they are missing or at another version. Genie Code sessions do not load Unity Catalog skills (friction item 16; [build-1 observations](docs/build-1-observations.md) rows 22 and 37); the Unity Catalog copies (`notebooks/publish_skills`, [docs/skills/README.md](docs/skills/README.md)) are for other agents. Overlap with platform skills and precedence: [skills/README.md](skills/README.md).
 
 ## Templates
 

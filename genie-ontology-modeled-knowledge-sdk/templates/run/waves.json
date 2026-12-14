@@ -65,7 +65,7 @@
           "plan_file": "plans/02_domain_research.md",
           "mode": "edit",
           "allow_execute": true,
-          "scope": "All tasks in plan 02 using the ontology-domain-research skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-domain-research/SKILL.md in the SDK checkout): docs/research/01-05 and glossary term files in docs/semantics/ for {{domain_name}}. Metadata-only table reads. No Git commands.",
+          "scope": "All tasks in plan 02 using the ontology-domain-research skill (a Genie Code skill: load it by name; if it is not in your skill list, end blocked naming `wtw-agentic-de install-skills`; never read skills from an SDK checkout): docs/research/01-05 and glossary term files in docs/semantics/ for {{domain_name}}. Metadata-only table reads. No Git commands.",
           "owned_paths": [
             "docs/research/**",
             "docs/semantics/**"
@@ -78,7 +78,7 @@
           "plan_file": "plans/03_supplemental_context.md",
           "mode": "edit",
           "allow_execute": true,
-          "scope": "All tasks in plan 03 using the ontology-context-extraction skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-context-extraction/SKILL.md in the SDK checkout): read supplemental_volume_dirs and dashboard_inputs (read-only) and write docs/context/**, including the no-inputs path. No Git commands.",
+          "scope": "All tasks in plan 03 using the ontology-context-extraction skill (a Genie Code skill: load it by name; if it is not in your skill list, end blocked naming `wtw-agentic-de install-skills`; never read skills from an SDK checkout): read supplemental_volume_dirs and dashboard_inputs (read-only) and write docs/context/**, including the no-inputs path. No Git commands.",
           "owned_paths": [
             "docs/context/**"
           ],
@@ -90,7 +90,7 @@
           "plan_file": "plans/04_deep_eda.md",
           "mode": "edit",
           "allow_execute": true,
-          "scope": "All tasks in plan 04 using the ontology-deep-eda skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-deep-eda/SKILL.md in the SDK checkout): one profile per source table and data_model_summary.md with verified join cardinalities. Read-only SQL. No Git commands.",
+          "scope": "All tasks in plan 04 using the ontology-deep-eda skill (a Genie Code skill: load it by name; if it is not in your skill list, end blocked naming `wtw-agentic-de install-skills`; never read skills from an SDK checkout): one profile per source table and data_model_summary.md with verified join cardinalities. Read-only SQL. No Git commands.",
           "owned_paths": [
             "docs/data_profiles/**"
           ],
@@ -119,7 +119,7 @@
           "plan_file": "plans/05_metric_view_synthesis.md",
           "mode": "edit",
           "allow_execute": true,
-          "scope": "All tasks in plan 05 using the ontology-mv-synthesis skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-mv-synthesis/SKILL.md in the SDK checkout): parameterized metric view YAML per business process and grain, materialization blocks where the EDA signals call for them, and manifest.json. Read-only SQL. No registration, no Git commands.",
+          "scope": "All tasks in plan 05 using the ontology-mv-synthesis skill (a Genie Code skill: load it by name; if it is not in your skill list, end blocked naming `wtw-agentic-de install-skills`; never read skills from an SDK checkout): parameterized metric view YAML per business process and grain, materialization blocks where the EDA signals call for them, and manifest.json. Read-only SQL. No registration, no Git commands.",
           "owned_paths": [
             "ontology-metric-views/metric_views/**"
           ],
@@ -214,7 +214,7 @@
           "plan_file": "plans/08_agent_curation.md",
           "mode": "edit",
           "allow_execute": true,
-          "scope": "All tasks in plan 08 using the ontology-agent-curation skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-agent-curation/SKILL.md in the SDK checkout): plan agents with the max_metric_views_per_agent rule, write tokenized .geniespace.json files, one genie_spaces resource entry per agent, and docs/domain_manifest.yml. No deploy, no Git commands.",
+          "scope": "All tasks in plan 08 using the ontology-agent-curation skill (a Genie Code skill: load it by name; if it is not in your skill list, end blocked naming `wtw-agentic-de install-skills`; never read skills from an SDK checkout): plan agents with the max_metric_views_per_agent rule, write tokenized .geniespace.json files, one genie_spaces resource entry per agent, and docs/domain_manifest.yml. No deploy, no Git commands.",
           "owned_paths": [
             "ontology-genie-agents/agents/**",
             "ontology-genie-agents/resources/**",
@@ -277,7 +277,7 @@
           "plan_file": "plans/10_benchmark_authoring.md",
           "mode": "edit",
           "allow_execute": true,
-          "scope": "All tasks in plan 10 for view group A (the first half of ontology-metric-views/metric_views/manifest.json by name) using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): single-view questions with expected_sql run read-only. No Git commands.",
+          "scope": "All tasks in plan 10 for view group A (the first half of ontology-metric-views/metric_views/manifest.json by name) using the ontology-tuning skill (a Genie Code skill: load it by name; if it is not in your skill list, end blocked naming `wtw-agentic-de install-skills`; never read skills from an SDK checkout): single-view questions with expected_sql run read-only. No Git commands.",
           "owned_paths": ["docs/tuning/benchmark/group_a.yml", "docs/tuning/benchmark/group_a_notes.md"],
           "depends_on": ["09"]
         },
@@ -287,7 +287,7 @@
           "plan_file": "plans/10_benchmark_authoring.md",
           "mode": "edit",
           "allow_execute": true,
-          "scope": "All tasks in plan 10 for view group B (the second half of ontology-metric-views/metric_views/manifest.json by name) using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): single-view questions with expected_sql run read-only. No Git commands.",
+          "scope": "All tasks in plan 10 for view group B (the second half of ontology-metric-views/metric_views/manifest.json by name) using the ontology-tuning skill (a Genie Code skill: load it by name; if it is not in your skill list, end blocked naming `wtw-agentic-de install-skills`; never read skills from an SDK checkout): single-view questions with expected_sql run read-only. No Git commands.",
           "owned_paths": ["docs/tuning/benchmark/group_b.yml", "docs/tuning/benchmark/group_b_notes.md"],
           "depends_on": ["09"]
         },
@@ -297,7 +297,7 @@
           "plan_file": "plans/10_benchmark_authoring.md",
           "mode": "edit",
           "allow_execute": true,
-          "scope": "All tasks in plan 10 for cross-view questions (two or more metric views) using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout), with expected_sql run read-only. No Git commands.",
+          "scope": "All tasks in plan 10 for cross-view questions (two or more metric views) using the ontology-tuning skill (a Genie Code skill: load it by name; if it is not in your skill list, end blocked naming `wtw-agentic-de install-skills`; never read skills from an SDK checkout), with expected_sql run read-only. No Git commands.",
           "owned_paths": ["docs/tuning/benchmark/cross_view.yml", "docs/tuning/benchmark/cross_view_notes.md"],
           "depends_on": ["09"]
         }
@@ -326,7 +326,7 @@
           "mode": "edit",
           "allow_execute": true,
           "allow_deploy": true,
-          "scope": "All tasks in plan 11 using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): assign tuning/holdout splits, add the benchmarks to the agent files, render with geniespace render --params docs/registration/resolved_target.json --check, deploy ontology-genie-agents to {{bundle_target}}, run the baseline evaluation, and write accuracy_history.json and tuning_plan_01.md. No Git commands.",
+          "scope": "All tasks in plan 11 using the ontology-tuning skill (a Genie Code skill: load it by name; if it is not in your skill list, end blocked naming `wtw-agentic-de install-skills`; never read skills from an SDK checkout): assign tuning/holdout splits, add the benchmarks to the agent files, render with geniespace render --params docs/registration/resolved_target.json --check, deploy ontology-genie-agents to {{bundle_target}}, run the baseline evaluation, and write accuracy_history.json and tuning_plan_01.md. No Git commands.",
           "owned_paths": ["docs/tuning/**", "ontology-genie-agents/agents/**"],
           "owned_assets": ["bundle:ontology-genie-agents ({{bundle_target}} target)"],
           "authorizations": [
@@ -360,7 +360,7 @@
           "mode": "edit",
           "allow_execute": true,
           "allow_deploy": true,
-          "scope": "All tasks in plan 12 for iteration 1 using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): apply tuning_plan_01.md (metric views first, UC semantics next, agent instructions last), deploy ontology-metric-views and bundle run register_metric_views when YAML changed, redeploy ontology-genie-agents when agents changed, re-evaluate, write iterations/01.md and tuning_plan_02.md. No Git commands.",
+          "scope": "All tasks in plan 12 for iteration 1 using the ontology-tuning skill (a Genie Code skill: load it by name; if it is not in your skill list, end blocked naming `wtw-agentic-de install-skills`; never read skills from an SDK checkout): apply tuning_plan_01.md (metric views first, UC semantics next, agent instructions last), deploy ontology-metric-views and bundle run register_metric_views when YAML changed, redeploy ontology-genie-agents when agents changed, re-evaluate, write iterations/01.md and tuning_plan_02.md. No Git commands.",
           "owned_paths": ["docs/tuning/**", "docs/semantics/**", "docs/pages/**", "ontology-metric-views/metric_views/**", "ontology-genie-agents/agents/**"],
           "owned_assets": ["bundle:ontology-metric-views ({{bundle_target}} target)", "register_metric_views job of the ontology-metric-views bundle ({{bundle_target}} target)", "bundle:ontology-genie-agents ({{bundle_target}} target)", "UC Pages for the {{domain_name}} glossary terms in the Discover domain sdk_config.json pages_domain_id"],
           "authorizations": [
@@ -397,7 +397,7 @@
           "mode": "edit",
           "allow_execute": true,
           "allow_deploy": true,
-          "scope": "All tasks in plan 12 for iteration 2 using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): apply tuning_plan_02.md, deploy ontology-metric-views and bundle run register_metric_views when YAML changed, redeploy ontology-genie-agents when agents changed, re-evaluate, write iterations/02.md and tuning_plan_03.md. No Git commands.",
+          "scope": "All tasks in plan 12 for iteration 2 using the ontology-tuning skill (a Genie Code skill: load it by name; if it is not in your skill list, end blocked naming `wtw-agentic-de install-skills`; never read skills from an SDK checkout): apply tuning_plan_02.md, deploy ontology-metric-views and bundle run register_metric_views when YAML changed, redeploy ontology-genie-agents when agents changed, re-evaluate, write iterations/02.md and tuning_plan_03.md. No Git commands.",
           "owned_paths": ["docs/tuning/**", "docs/semantics/**", "docs/pages/**", "ontology-metric-views/metric_views/**", "ontology-genie-agents/agents/**"],
           "owned_assets": ["bundle:ontology-metric-views ({{bundle_target}} target)", "register_metric_views job of the ontology-metric-views bundle ({{bundle_target}} target)", "bundle:ontology-genie-agents ({{bundle_target}} target)", "UC Pages for the {{domain_name}} glossary terms in the Discover domain sdk_config.json pages_domain_id"],
           "authorizations": [
@@ -434,7 +434,7 @@
           "mode": "edit",
           "allow_execute": true,
           "allow_deploy": true,
-          "scope": "All tasks in plan 12 for iteration 3 using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): apply tuning_plan_03.md, deploy ontology-metric-views and bundle run register_metric_views when YAML changed, redeploy ontology-genie-agents when agents changed, re-evaluate, write iterations/03.md and tuning_plan_04.md unless the asymptote rule is met. No Git commands.",
+          "scope": "All tasks in plan 12 for iteration 3 using the ontology-tuning skill (a Genie Code skill: load it by name; if it is not in your skill list, end blocked naming `wtw-agentic-de install-skills`; never read skills from an SDK checkout): apply tuning_plan_03.md, deploy ontology-metric-views and bundle run register_metric_views when YAML changed, redeploy ontology-genie-agents when agents changed, re-evaluate, write iterations/03.md and tuning_plan_04.md unless the asymptote rule is met. No Git commands.",
           "owned_paths": ["docs/tuning/**", "docs/semantics/**", "docs/pages/**", "ontology-metric-views/metric_views/**", "ontology-genie-agents/agents/**"],
           "owned_assets": ["bundle:ontology-metric-views ({{bundle_target}} target)", "register_metric_views job of the ontology-metric-views bundle ({{bundle_target}} target)", "bundle:ontology-genie-agents ({{bundle_target}} target)", "UC Pages for the {{domain_name}} glossary terms in the Discover domain sdk_config.json pages_domain_id"],
           "authorizations": [
@@ -470,7 +470,7 @@
           "mode": "edit",
           "allow_execute": true,
           "allow_deploy": true,
-          "scope": "All tasks in plan 12 for iteration 4 using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): if benchmark.asymptote over accuracy_history.json returns reached=true, write iterations/04.md 'converged at iteration <j>' and change nothing else (pass); otherwise apply tuning_plan_04.md, deploy ontology-metric-views and bundle run register_metric_views when YAML changed, redeploy ontology-genie-agents when agents changed, re-evaluate, write iterations/04.md and tuning_plan_05.md. No Git commands.",
+          "scope": "All tasks in plan 12 for iteration 4 using the ontology-tuning skill (a Genie Code skill: load it by name; if it is not in your skill list, end blocked naming `wtw-agentic-de install-skills`; never read skills from an SDK checkout): if benchmark.asymptote over accuracy_history.json returns reached=true, write iterations/04.md 'converged at iteration <j>' and change nothing else (pass); otherwise apply tuning_plan_04.md, deploy ontology-metric-views and bundle run register_metric_views when YAML changed, redeploy ontology-genie-agents when agents changed, re-evaluate, write iterations/04.md and tuning_plan_05.md. No Git commands.",
           "owned_paths": ["docs/tuning/**", "docs/semantics/**", "docs/pages/**", "ontology-metric-views/metric_views/**", "ontology-genie-agents/agents/**"],
           "owned_assets": ["bundle:ontology-metric-views ({{bundle_target}} target)", "register_metric_views job of the ontology-metric-views bundle ({{bundle_target}} target)", "bundle:ontology-genie-agents ({{bundle_target}} target)", "UC Pages for the {{domain_name}} glossary terms in the Discover domain sdk_config.json pages_domain_id"],
           "authorizations": [
@@ -506,7 +506,7 @@
           "mode": "edit",
           "allow_execute": true,
           "allow_deploy": true,
-          "scope": "All tasks in plan 12 for iteration 5 using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): if benchmark.asymptote over accuracy_history.json returns reached=true, write iterations/05.md 'converged at iteration <j>' and change nothing else (pass); otherwise apply tuning_plan_05.md, deploy ontology-metric-views and bundle run register_metric_views when YAML changed, redeploy ontology-genie-agents when agents changed, re-evaluate, write iterations/05.md and tuning_plan_06.md. No Git commands.",
+          "scope": "All tasks in plan 12 for iteration 5 using the ontology-tuning skill (a Genie Code skill: load it by name; if it is not in your skill list, end blocked naming `wtw-agentic-de install-skills`; never read skills from an SDK checkout): if benchmark.asymptote over accuracy_history.json returns reached=true, write iterations/05.md 'converged at iteration <j>' and change nothing else (pass); otherwise apply tuning_plan_05.md, deploy ontology-metric-views and bundle run register_metric_views when YAML changed, redeploy ontology-genie-agents when agents changed, re-evaluate, write iterations/05.md and tuning_plan_06.md. No Git commands.",
           "owned_paths": ["docs/tuning/**", "docs/semantics/**", "docs/pages/**", "ontology-metric-views/metric_views/**", "ontology-genie-agents/agents/**"],
           "owned_assets": ["bundle:ontology-metric-views ({{bundle_target}} target)", "register_metric_views job of the ontology-metric-views bundle ({{bundle_target}} target)", "bundle:ontology-genie-agents ({{bundle_target}} target)", "UC Pages for the {{domain_name}} glossary terms in the Discover domain sdk_config.json pages_domain_id"],
           "authorizations": [
@@ -543,7 +543,7 @@
           "mode": "edit",
           "allow_execute": true,
           "allow_deploy": true,
-          "scope": "All tasks in plan 12 for iteration 6 using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): if benchmark.asymptote returns reached=true, write iterations/06.md 'converged at iteration <j>'; otherwise apply tuning_plan_06.md with the same deploy and re-register rules and re-evaluate. Then write docs/tuning/tuning_summary.md. No Git commands.",
+          "scope": "All tasks in plan 12 for iteration 6 using the ontology-tuning skill (a Genie Code skill: load it by name; if it is not in your skill list, end blocked naming `wtw-agentic-de install-skills`; never read skills from an SDK checkout): if benchmark.asymptote returns reached=true, write iterations/06.md 'converged at iteration <j>'; otherwise apply tuning_plan_06.md with the same deploy and re-register rules and re-evaluate. Then write docs/tuning/tuning_summary.md. No Git commands.",
           "owned_paths": ["docs/tuning/**", "docs/semantics/**", "docs/pages/**", "ontology-metric-views/metric_views/**", "ontology-genie-agents/agents/**"],
           "owned_assets": ["bundle:ontology-metric-views ({{bundle_target}} target)", "register_metric_views job of the ontology-metric-views bundle ({{bundle_target}} target)", "bundle:ontology-genie-agents ({{bundle_target}} target)", "UC Pages for the {{domain_name}} glossary terms in the Discover domain sdk_config.json pages_domain_id"],
           "authorizations": [

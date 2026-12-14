@@ -327,7 +327,8 @@ def test_build_starts_job_with_vars_file_parameters(tmp_path, capsys):
     manifest = tmp_path / "waves.json"
     manifest.write_text(json.dumps(MANIFEST))
     ws = _gate_stop_ws()
-    assert cli.main(["build", "--job-id", "9", "--vars-file", str(vars_file), "--manifest", str(manifest)], ws=ws) == 0
+    assert cli.main(["build", "--job-id", "9", "--vars-file", str(vars_file), "--manifest", str(manifest),
+                     "--skip-skills-check"], ws=ws) == 0  # the skills check is tested in test_skills_install.py
     assert ws.jobs.started == {"job_id": 9, "job_parameters": {"branch": "genie-build-x", "build_root": "/W/x",
                                                                "manifest_path": "/W/x/docs/plans/waves.json"}}
     assert "started run 78" in capsys.readouterr().out

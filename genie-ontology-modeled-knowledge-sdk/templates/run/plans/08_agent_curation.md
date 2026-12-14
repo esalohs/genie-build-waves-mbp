@@ -4,7 +4,7 @@
 Organize the registered `{{domain_name}}` metric views into Genie Agents. Use one agent unless the views exceed `max_metric_views_per_agent`; otherwise split by subdomain. Write tokenized `.geniespace.json` files, one `genie_spaces` resource entry per agent, and `docs/domain_manifest.yml`. This session writes files only; deployment is session 09.
 
 ## Context
-* Skill: load `skills/ontology-agent-curation/SKILL.md` and follow its MV-first, minimal-instruction rules.
+* Skill: load the `ontology-agent-curation` Genie Code skill by name (not in your skill list: end blocked naming `wtw-agentic-de install-skills`; never read it from an SDK checkout) and follow its MV-first, minimal-instruction rules.
 * SDK functions (`genie_ontology_modeled_knowledge_sdk.geniespace`): `plan_agents(mvs, max_per_agent=50)`, `build_space(plan, ...)`, `validate_space(doc)`, `write_domain_manifest(plans, path)`, and the render CLI `python -m genie_ontology_modeled_knowledge_sdk.geniespace render <src> <dst> --params <json>`.
 * Inputs: `ontology-metric-views/metric_views/manifest.json`, `docs/registration/registration_results.md` (curate registered views only), `docs/research/**`, `docs/context/**`, `docs/data_profiles/data_model_summary.md`, and the `ontology-genie-agents/README.md` resource pattern.
 * Committed agent files stay tokenized (`${target_catalog}.${target_schema}.<view>`). Never write a resolved catalog, schema or warehouse id.

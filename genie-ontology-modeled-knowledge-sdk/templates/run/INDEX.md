@@ -8,7 +8,7 @@ This is a genie-build-waves manifest that runs the Genie Ontology Modeled Knowle
 * Plans: [plans/](plans/).
 * `build_root` = this project's root (the folder with `sdk_config.json`). The build branch is the manifest's top-level `branch` (also the job parameter).
 * Approvals: `authorization_policy.monitor_may_authorize` covers `jobs.run_now`, `bundle.deploy`, `volume.write` and `workspace.write` on each session's `owned_assets`. Every deploying session names its project bundle in an explicit `bundle.deploy` authorization, and every session that runs `register_metric_views` has `jobs.run_now`.
-* Skills: sessions load each SDK skill by its Unity Catalog id from `sdk_config.json` `skills`, falling back to `skills/<folder>/SKILL.md` in the SDK checkout. Sessions never run Git; the wave integrator is the only committer.
+* Skills: the SDK skills are Genie Code user skills of the build job's run-as identity (`/Users/<run-as>/.assistant/skills/<name>/`, installed by `wtw-agentic-de install-skills --job-id <build job>`; `wtw-agentic-de build` refuses to start without them). Sessions load them by name, never from an SDK checkout. Sessions never run Git; the wave integrator is the only committer.
 * Workspace-specific values (catalog, warehouse, groups, ids) never go in committed files. The bundles read them from gitignored `.databricks/bundle/<target>/variable-overrides.json` files written by the owner.
 
 ## Wave Map

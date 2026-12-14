@@ -67,6 +67,20 @@ def test_wheel_has_package_and_schemas(wheel):
     assert not [n for n in names if n.startswith(("tests/", "templates/", "examples/"))]
 
 
+def test_wheel_ships_every_skill(wheel):
+    # wtw-agentic-de install-skills copies these; no SDK checkout at run time (friction item 16).
+    with zipfile.ZipFile(wheel) as z:
+        names = set(z.namelist())
+    skills_root = Path(__file__).resolve().parents[1] / "skills"
+    expected = {d.name for d in skills_root.iterdir() if (d / "SKILL.md").is_file()}
+    assert expected
+    for name in expected:
+        assert f"genie_ontology_modeled_knowledge_sdk/_skills/{name}/SKILL.md" in names, name
+    for f in skills_root.rglob("*"):
+        if f.is_file() and "__pycache__" not in f.parts and f.parent != skills_root:
+            assert f"genie_ontology_modeled_knowledge_sdk/_skills/{f.relative_to(skills_root).as_posix()}" in names, f
+
+
 def test_wheel_entry_points(wheel):
     with zipfile.ZipFile(wheel) as z:
         ep = next(n for n in z.namelist() if n.endswith(".dist-info/entry_points.txt"))

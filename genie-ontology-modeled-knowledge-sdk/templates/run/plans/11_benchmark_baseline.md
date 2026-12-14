@@ -4,7 +4,7 @@
 Assign tuning and holdout splits, add the benchmarks to the agent files, render and deploy `ontology-genie-agents` to `{{bundle_target}}`, run the baseline evaluation, and write `docs/tuning/accuracy_history.json` and `docs/tuning/tuning_plan_01.md`. This is the only session in its wave, because it deploys. Baseline accuracy is recorded, not gated.
 
 ## Context
-* Skill: `ontology-tuning` by its Unity Catalog id from `sdk_config.json` `skills`; fallback `skills/ontology-tuning/SKILL.md` in the SDK checkout.
+* Skill: load the `ontology-tuning` Genie Code skill by name (not in your skill list: end blocked naming `wtw-agentic-de install-skills`; never read it from an SDK checkout).
 * SDK (installed wheel `{{sdk_version}}`): `benchmark.load_question_set`, `assign_splits`, `to_space_benchmarks`, `run_benchmark`; `geniespace render <src> <dst> --params docs/registration/resolved_target.json --check` and `validate_space`.
 * Approvals: `bundle.deploy` of `ontology-genie-agents` (`{{bundle_target}}`) is in the session's `authorizations`. Deploy nothing else.
 * Never cite a holdout question in a tuning plan.

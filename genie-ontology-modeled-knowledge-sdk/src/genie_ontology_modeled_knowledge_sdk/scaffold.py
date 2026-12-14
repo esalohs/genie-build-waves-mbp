@@ -344,19 +344,21 @@ def sdk_wheel_path(catalog: str, schema: str, sdk_version: str) -> str:
 
 
 def skills_memory_section(skills: dict[str, Any], sdk_version: str | None = None) -> str:
-    """``PROJECT_MEMORY.md`` sections: where the SDK skills are published (build-1 R1) and, when
+    """``PROJECT_MEMORY.md`` sections: how sessions load the SDK skills (friction item 16) and, when
     ``sdk_version`` is given (wheel mode), the one wheel sessions install the SDK from."""
     catalog, schema = skills["catalog"], skills["schema"]
     lines = [
         "## SDK skills",
         "",
-        f"Published in Unity Catalog schema `{catalog}.{schema}` (recorded by scaffold_project from "
-        "`sdk_config.json` `skills`). Load each skill by its Unity Catalog id; if it is not in the "
-        "session's skill list, read `skills/<folder>/SKILL.md` from the SDK checkout instead "
-        "(workspace-folder fallback).",
+        "Genie Code user skills of the build job's run-as identity, in "
+        "`/Users/<run-as>/.assistant/skills/<name>/` (installed by `wtw-agentic-de install-skills "
+        "--job-id <build job>`, each folder with an `SDK_VERSION` marker). Load each by name. If one "
+        "is not in your skill list, end the session `blocked` naming that command. Never read skills "
+        "from an SDK checkout. (Unity Catalog copies in "
+        f"`{catalog}.{schema}` are for other agents; Genie Code sessions do not load them.)",
         "",
     ]
-    lines += [f"* `{catalog}.{schema}.{i}`" for i in skills.get("ids") or []]
+    lines += [f"* `{i.replace('_', '-')}`" for i in skills.get("ids") or []]
     if sdk_version:
         # Without this, a session picked its own install source and one used the checkout
         # (marine build, session 02; friction item 16).

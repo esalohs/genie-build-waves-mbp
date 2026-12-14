@@ -4,7 +4,7 @@
 One tuning iteration per session: session 12 = iteration 1 ... session 17 = iteration 6. Iterations 1-3 are mandatory. Iterations 4-6 are conditional: when `benchmark.asymptote` over `docs/tuning/accuracy_history.json` already returns `reached=true`, write `docs/tuning/iterations/0N.md` with 'converged at iteration <j>' and the asymptote output, change nothing else, and end `pass`. Session 17 also writes `docs/tuning/tuning_summary.md`. Each session is alone in its wave, because it deploys.
 
 ## Context
-* Skill: `ontology-tuning` by its Unity Catalog id from `sdk_config.json` `skills`; fallback `skills/ontology-tuning/SKILL.md` in the SDK checkout. Its ladder and asymptote rule are authoritative.
+* Skill: load the `ontology-tuning` Genie Code skill by name (not in your skill list: end blocked naming `wtw-agentic-de install-skills`; never read it from an SDK checkout). Its ladder and asymptote rule are authoritative.
 * Ladder: metric view YAML (comments, synonyms, measures, joins) first, then UC semantics (glossary terms, Pages), agent instructions and example SQL last. A change to agent instructions needs an exhaustion record (every earlier ladder step tried for that failure) in the tuning plan.
 * SDK (installed wheel `{{sdk_version}}`): `python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate`, `manifest.build_manifest`, `benchmark.run_benchmark`, `benchmark.asymptote`; `geniespace render --params docs/registration/resolved_target.json --check`.
 * Approvals (session `authorizations`): `bundle.deploy` of `ontology-metric-views` and `ontology-genie-agents` on `{{bundle_target}}`, `jobs.run_now` of `register_metric_views`, `workspace.write` on the project's DRAFT glossary pages. Nothing else.

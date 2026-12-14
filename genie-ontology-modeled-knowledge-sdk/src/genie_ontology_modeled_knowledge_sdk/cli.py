@@ -5,6 +5,8 @@ New subcommands:
 * ``init``: ``project.yaml`` -> ``sdk_config.json``, both bundle overrides files, the
   genie-build-waves vars file and (data engineering on) ``docs/plans/de_sources.json``.
 * ``review``: check a gate answer sheet (``reviews/<gate>/round-<n>/questions.yaml``).
+* ``install-skills``: install the SDK skills as Genie Code user skills for the build's run-as
+  identity (friction item 16); ``build`` refuses to start when they are missing or at another version.
 * ``build`` / ``status`` / ``continue``: start the build job, report where it stopped, and
   resume it after a gate is signed off (Jobs repair from the resume wave).
 
@@ -600,6 +602,14 @@ def apply_continue(ws: Any, plan: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "message": f"repairing run {plan['run_id']} from wave {plan['resume_wave']} ({len(plan['rerun_tasks'])} task(s) and everything after)"}
 
 
+def job_run_as(ws: Any, job_id: int) -> str:
+    """User name or service principal application id the build job runs as."""
+    job = ws.jobs.get(job_id)
+    run_as = getattr(getattr(job, "settings", None), "run_as", None) or getattr(job, "run_as", None)
+    who = getattr(run_as, "user_name", None) or getattr(run_as, "service_principal_name", None)
+    return who or getattr(job, "run_as_user_name", None) or getattr(job, "creator_user_name", "") or ""
+
+
 def start_build(ws: Any, job_id: int, vars_values: dict[str, Any]) -> Any:
     params = {
         "branch": vars_values.get("build_branch", ""),
@@ -643,6 +653,13 @@ def _parser() -> argparse.ArgumentParser:
     r.add_argument("--gate", choices=sorted(GATES), default=None)
     r.add_argument("--project-dir", default=".")
     r.add_argument("--no-git", action="store_true", help="skip the committed-and-pushed check")
+    k = sub.add_parser("install-skills", help="install the SDK skills as Genie Code user skills")
+    k.add_argument("--user", default=None, help="user name or service principal application id (default: you)")
+    k.add_argument("--job-id", type=int, default=None, help="install for this build job's run-as identity")
+    k.add_argument("--sdk-version", default=None, help="version marker to write (default: the installed SDK)")
+    k.add_argument("--profile", default=None, help="Databricks CLI profile")
+    k.add_argument("--force", action="store_true", help="replace same-named skill folders the SDK did not install")
+    k.add_argument("--dry-run", action="store_true")
     for name, text in (("build", "start the build job"), ("status", "where the last build run is"), ("continue", "resume after a gate or a fix")):
         c = sub.add_parser(name, help=text)
         c.add_argument("--job-id", type=int, required=True, help="the instance's build job id (setup output)")
@@ -651,6 +668,8 @@ def _parser() -> argparse.ArgumentParser:
         c.add_argument("--manifest", default=None, help="default: <project-dir>/docs/plans/waves.json")
         if name == "build":
             c.add_argument("--vars-file", required=True)
+            c.add_argument("--sdk-version", default=None, help="SDK version the skills must be at (default: the installed SDK)")
+            c.add_argument("--skip-skills-check", action="store_true", help="start even if the SDK skills are not installed")
         if name == "continue":
             c.add_argument("--from-wave", default=None, help="resume from this wave (after a fix, or to override)")
             c.add_argument("--dry-run", action="store_true")
@@ -701,10 +720,38 @@ def main(argv: list[str] | None = None, *, ws: Any = None) -> int:
             print(f"open: {pr}")
         print(f"{sheet}: " + (f"{len(problems)} item(s) open" if problems else "complete"))
         return 1 if problems else 0
+    if args.command == "install-skills":
+        from . import __version__
+        from .skills_install import install
+
+        client = ws if ws is not None else _workspace(args.profile)
+        user = args.user or (job_run_as(client, args.job_id) if args.job_id else client.current_user.me().user_name)
+        rep = install(client, user, args.sdk_version or __version__, force=args.force, dry_run=args.dry_run)
+        for s in rep["skills"]:
+            print(f"{'would ' if args.dry_run else ''}{s['action']}: {s['path']} ({s['files']} file(s); installed: {s['installed'] or '-'})")
+        if rep["conflicts"]:
+            print(f"error: {', '.join(rep['conflicts'])} already exist without an SDK_VERSION marker "
+                  "(not installed by the SDK); nothing was written. Rerun with --force to replace them.", file=sys.stderr)
+            return 1
+        print(f"{rep['folder']}: SDK {rep['version']} skills {'planned' if args.dry_run else 'installed'} for {user}")
+        return 0
     project_dir = Path(args.project_dir)
     manifest = load_manifest(args.manifest or project_dir / "docs" / "plans" / "waves.json")
     client = ws if ws is not None else _workspace(args.profile)
     if args.command == "build":
+        if not args.skip_skills_check:
+            from . import __version__
+            from .skills_install import skills_problems
+
+            run_as = job_run_as(client, args.job_id)
+            problems = skills_problems(client, run_as, args.sdk_version or __version__) if run_as else [
+                f"could not read job {args.job_id}'s run-as identity"]
+            if problems:
+                for pr in problems:
+                    print(f"open: {pr}", file=sys.stderr)
+                print(f"error: build sessions running as {run_as or '?'} would not load the SDK skills. Run "
+                      f"`{PROG} install-skills --job-id {args.job_id}` first (or --skip-skills-check).", file=sys.stderr)
+                return 1
         values = json.loads(Path(args.vars_file).read_text(encoding="utf-8"))
         waiter = start_build(client, args.job_id, values)
         print(f"started run {getattr(waiter, 'run_id', getattr(getattr(waiter, 'response', None), 'run_id', '?'))} of job {args.job_id}")

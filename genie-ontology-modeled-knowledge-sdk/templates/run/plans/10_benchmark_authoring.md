@@ -4,7 +4,7 @@
 Write the `{{domain_name}}` benchmark question set in three parallel sessions: 10a covers view group A (first half of `ontology-metric-views/metric_views/manifest.json` by name), 10b covers view group B (second half), 10c writes cross-view questions (two or more metric views). Each question has `expected_sql` that ran read-only with state `SUCCEEDED`. No deploys.
 
 ## Context
-* Skill: `ontology-tuning`, loaded by its Unity Catalog id from `sdk_config.json` `skills` (`<catalog>.<schema>.ontology_tuning`); if it is not in the session's skill list, read `skills/ontology-tuning/SKILL.md` from the SDK checkout. Follow its question tags, splits and coverage rules.
+* Skill: load the `ontology-tuning` Genie Code skill by name (not in your skill list: end blocked naming `wtw-agentic-de install-skills`; never read it from an SDK checkout). Follow its question tags, splits and coverage rules.
 * SDK (installed wheel `{{sdk_version}}`): `genie_ontology_modeled_knowledge_sdk.benchmark` `load_questions`, `load_question_set`, `coverage(questions, mv_yaml_paths)`.
 * Coverage targets for the whole set (checked by the wave gate over all three files): 100-498 questions, at least 12 per metric view, every measure and dimension tagged at least once, at least 25% cross-view.
 * Inputs: metric view YAML, `docs/semantics/**`, `docs/research/**`, `docs/data_profiles/**`. Never read agent instructions.
