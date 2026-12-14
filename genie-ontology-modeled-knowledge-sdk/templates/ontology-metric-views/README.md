@@ -50,7 +50,7 @@ Metric view YAML rules: file name = view name; `source:` and `joins[].source` us
 | `warehouse_id` | no | `""` | Optional SQL warehouse. Nothing in the job uses it (every task runs on serverless); set it only for ad hoc SQL checks, and it is copied into `resolved_target.json` for the Genie Agent bundle |
 | `schema_name` | no | `ontology` | Ontology schema name. `scaffold_project` replaces the default with `sdk_config.target_schema` |
 | `sdk_volume_path` | yes | - | `/Volumes/<sdk_catalog>/<sdk_schema>/sdk_wheels` of the SDK bundle (set it in `variable-overrides.json`) |
-| `sdk_version` | no | the SDK version (`0.1.2`) | SDK version to install (rendered by the scaffold from the SDK) |
+| `sdk_version` | no | the SDK version (`0.1.3`) | SDK version to install (rendered by the scaffold from the SDK) |
 | `sdk_wheel_subpath` | no | `releases/${var.sdk_version}` | Sub-folder of the volume that holds the pinned wheel; the SDK `sdk_release` job keeps every published version under `releases/<version>/` |
 | `sdk_wheel` | no | composed from the three above | Full wheel path the job environment installs |
 

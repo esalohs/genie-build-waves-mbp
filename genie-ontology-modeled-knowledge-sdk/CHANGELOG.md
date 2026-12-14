@@ -2,6 +2,20 @@
 
 All notable changes to the Genie Ontology Modeled Knowledge SDK. The version has one source, `pyproject.toml`; `genie_ontology_modeled_knowledge_sdk.__version__` reads it (see `tests/test_version.py`).
 
+## 0.1.3 (2026-12-14)
+
+Fixes from the marine cargo loss ratio build (fork PR #1).
+
+* Default `max_metric_views_per_agent` is 30 (code, config schema, notebook widget, TPC-H example, agent-curation skill).
+* `validate_config` rejects qualified names in `target_catalog`, `target_schema`, `source_catalog_for_reads`, `source_schema_for_reads` and `source_catalogs`.
+* `expand_tables` skips pipeline-internal tables (`__materialization_*`, `event_log_*`) in schema and catalog sweeps; explicit `source_tables` are kept.
+* `setup_project.write_vars_file` sets `create_skills_schema` = `false` when `skills_schema` is set.
+* The scaffold writes a project-root `.gitignore` (`.build-status/`, `.databricks/`, `**/.rendered/`, Python caches, `uv.lock`).
+* Guided notebook writes `pages_domain_id` and `skills` into `sdk_config.json` and passes the `branch` widget to the scaffold.
+* `register_single_mv` template no longer calls `dbutils.jobs.taskValues.set` (rejected inside for-each iterations); regression test added.
+* genie-build-waves `prod` target no longer hardcodes a host, `root_path` or `run_as`.
+* Templates, the TPC-H dogfood and `notebooks/publish_skills` pin `sdk_version` `0.1.3`. Projects on 0.1.2 keep installing `releases/0.1.2/`.
+
 ## 0.1.2 (2026-11-30)
 
 * `databricks-sdk` floor raised to `>=0.171.0,<1` (the latest release on 2026-11-30); the CI floor matrix entry follows.
