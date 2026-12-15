@@ -23,8 +23,8 @@ def pyproject_version() -> str:
     return m.group(1)
 
 
-def test_pyproject_version_is_0_1_3():
-    assert pyproject_version() == "0.1.3"
+def test_pyproject_version_is_0_1_4():
+    assert pyproject_version() == "0.1.4"
 
 
 def test_dunder_version_matches_pyproject():
