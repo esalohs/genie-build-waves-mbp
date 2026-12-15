@@ -77,11 +77,10 @@ def test_html_has_one_box_per_table_and_one_edge_per_join(doc):
     assert kinds["claim_policy_to_pas_policy_on_policy_id"] == "ok"
 
 
-def test_html_is_self_contained_shows_caveat_and_is_deterministic(doc):
+def test_html_is_self_contained_and_deterministic(doc):
     page = erd.render_html(erd.merge([doc]))
     p = _parse(page)
     assert p.external == []
-    assert "DUMMY data" in page and 'class="caveat"' in page
     assert page == erd.render_html(erd.merge([copy.deepcopy(doc)]))
 
 
@@ -96,12 +95,41 @@ def test_hostile_text_is_escaped(doc):
     bad = "</script><img src=x onerror=alert(1)>&"
     doc["tables"][0]["grain"] = bad
     doc["joins"][0]["notes"] = bad
-    doc["data_caveat"] = bad
+    doc["tables"][0]["description"] = bad
     page = erd.render_html(erd.merge([doc]))
     assert "<img" not in page and page.count("</script>") == 2  # only the two real script ends
     p = _parse(page)
     data = json.loads(p.scripts["erd-data"])
     assert data["joins"][doc["joins"][0]["id"]]["notes"] == bad  # escaped in HTML, exact in the data
+
+
+def test_short_labels_and_full_join_text(doc):
+    by_id = {j["id"]: j for j in doc["joins"]}
+    same = by_id["loss_claims_to_claim_policy_on_claim_policy_id"]
+    assert same["left"]["columns"] == same["right"]["columns"] == ["claim_policy_id"]
+    assert erd.edge_label(same) == "claim_policy_id"
+    assert erd.edge_label(by_id["claim_policy_to_pas_policy_on_policy_id"]) == "pas_policy_id \u2192 policy_id"
+    failed = by_id["eclipse_loss_to_client_party_on_global_party_id"]
+    assert erd.edge_label(failed) == "failed: GlobalClientId \u2192 global_party_id"
+    assert erd.join_text(failed) == "raw.eclipse_loss.GlobalClientId = raw.client_party.global_party_id"
+    multi = copy.deepcopy(same)
+    multi["left"]["columns"] = ["a", "b", "c"]
+    multi["right"]["columns"] = ["a", "x", "c"]
+    assert erd.edge_label(multi) == "a +2"
+    assert erd.join_text(multi).count(" AND ") == 2
+    for j in doc["joins"]:
+        assert len(erd.edge_label(j)) <= len("failed: ") + erd.LABEL_MAX
+    long = copy.deepcopy(same)
+    long["left"]["columns"] = long["right"]["columns"] = ["x" * 60]
+    assert len(erd.edge_label(long)) == erd.LABEL_MAX
+
+
+def test_edges_carry_full_join_for_hover(doc):
+    page = erd.render_html(erd.merge([doc]))
+    assert '<div id="tip" role="tooltip" hidden></div>' in page
+    for j in doc["joins"]:
+        assert f'data-edge="{j["id"]}" tabindex="0" aria-label="{erd.join_text(j)}"' in page
+    assert "FAILED:" not in page and "orphans)" not in page  # long labels moved to the hover
 
 
 def test_weak_threshold(doc):
@@ -134,7 +162,7 @@ def test_merge_two_files(doc):
 def test_mermaid(doc):
     text = erd.render_mermaid(erd.merge([doc]))
     lines = text.splitlines()
-    assert lines[0] == "erDiagram" and "DUMMY data" in lines[1]
+    assert lines[0] == "erDiagram"
     rel = [ln for ln in lines if " : " in ln]
     assert len(rel) == len(doc["joins"])
     assert any("LOSS_CLAIMS }o--|| CLAIM_POLICY" in ln for ln in rel)

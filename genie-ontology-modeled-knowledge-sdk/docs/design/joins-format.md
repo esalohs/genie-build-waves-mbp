@@ -6,7 +6,7 @@ Why: the first marine build's session 04 drew its Mermaid ERD by hand, and the d
 
 * Schema: `src/genie_ontology_modeled_knowledge_sdk/schemas/joins.schema.json` (JSON Schema 2020-12, strict).
 * Checker: `genie_ontology_modeled_knowledge_sdk.joins.problems(doc)` / `load(path)`: the schema, then the rules below.
-* Example: `docs/design/examples/joins.example.json`. Six of the 18 joins the first marine build measured (run 181874387753600), one per case. DUMMY data. The checker also passes on all 18.
+* Example: `docs/design/examples/joins.example.json`. Six of the 18 joins the first marine build measured (run 181874387753600), one per case. The checker also passes on all 18.
 
 ## Who writes it
 
@@ -26,7 +26,6 @@ The renderer merges both files (tables by `id`, joins by `id`). Each session own
   * `many_to_many` requires `resolution`: how the design avoids multiplying rows (marine: FX is an as-of lookup; `GlobalClientId` is replaced by `client_party_id`).
   * `review`: the Gate 1 outcome (`pending` / `confirmed` / `rejected`, with the `reviews/decisions.yaml` id), copied in by the G1 session. Absent means not reviewed.
 * **`lineage`**: a table built from another (`staged` / `derived` / `published`). Drawn apart from joins: no keys, no cardinality.
-* **`data_caveat`**: shown on every rendering. Marine: `DUMMY data ...: measures are not client results`.
 
 ## Rules the checker adds to the schema
 
@@ -39,11 +38,11 @@ The renderer merges both files (tables by `id`, joins by `id`). Each session own
 
 ## What the ERD will show (next step)
 
-Tables grouped by system and layer; one edge per join with keys, crow's-foot cardinality and match rate; `failed` joins and `many_to_many` joins without an as-of rule highlighted; review state from Gate 1; lineage as dashed edges; click a table or edge for its profile, measures and query. The `data_caveat` is shown as a banner.
+Tables grouped by system and layer; one edge per join with keys, crow's-foot cardinality and match rate; `failed` joins and `many_to_many` joins without an as-of rule highlighted; review state from Gate 1; lineage as dashed edges; click a table or edge for its profile, measures and query.
 
 ## Open points
 
-1. **Weak-join threshold:** which orphan rate should the ERD flag (suggest 0.05), and should `project.yaml` let a project set it?
-2. **Join ids:** generated as `<left>_to_<right>_on_<right key>`. Fine for single-key joins; composite keys may need a shorter form.
-3. **Measured vs intended FX join:** the example records the join as measured (currency only, `many_to_many`) with the as-of rule as its `resolution`. Alternatively session 04 could also measure the as-of lookup itself and record it as `match: as_of`, `many_to_one`.
-4. **Lineage source:** for DE builds, lineage should come from the pipeline (Unity Catalog lineage or the pipeline definition) rather than the session's judgement.
+1. **Weak-join threshold: decided 2026-12-15 (project owner): 0.05.** The ERD flags a join when more than 5% of left rows find no right row; `wtw-agentic-de erd --weak-orphan-rate` overrides it per run. A `project.yaml` setting is not added until a project needs one.
+2. **Join ids: decided 2026-12-15 (project owner): keep the long ids, shorten what the diagram shows.** Ids stay `<left>_to_<right>_on_<right key>` (the Gate 1 answer sheet refers to them). Edge labels show only the key (`claim_policy_id`, or `pas_policy_id \u2192 policy_id` when the names differ, `+N` for more key columns, at most 40 characters); hovering an edge shows the full join with table names, cardinality, orphan rate, the as-of rule, the failure reason and the id. The Mermaid version keeps the key labels.
+3. **FX and other dated lookups: decided 2026-12-15 (project owner): record the as-of join.** When the right table is a dated lookup (rates, price lists, history), session 04 measures and records the as-of join itself: `match: as_of`, `as_of_column` on both sides (right date on or before the left date, latest wins), and a right `filter` for any other key part (marine `fx_rates` is keyed by currency, `rate_type` and date, so the filter fixes `rate_type`). Its measured rows per key must then be one on the right, so it is `many_to_one`. The currency-only join is not recorded. The example file still shows the old currency-only form until session 04 produces the new one.
+4. **Lineage source: decided 2026-12-15 (project owner):** for DE builds, lineage comes from the pipeline (Unity Catalog lineage or the pipeline definition), not the session's judgement. Not built yet: today only session 04 writes `lineage`.

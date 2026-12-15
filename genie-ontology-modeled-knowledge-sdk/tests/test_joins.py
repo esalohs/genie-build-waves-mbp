@@ -30,7 +30,6 @@ def test_schema_is_valid_2020_12():
 def test_marine_example_passes_schema_and_rules(doc):
     assert J.problems(doc) == []
     assert J.load(EXAMPLE)["project"] == "marine_lr"
-    assert "DUMMY" in doc["data_caveat"]
 
 
 def test_example_covers_each_case(doc):

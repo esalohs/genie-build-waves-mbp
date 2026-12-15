@@ -1,7 +1,6 @@
 {
   "version": 1,
   "project": "marine_lr",
-  "data_caveat": "DUMMY data (crb_we_di_uat): measures are not client results",
   "produced_by": {"session": "04", "run_id": "181874387753600", "written_at": "2026-12-11T15:13:04Z"},
   "tables": [
     {"id": "crb_we_di_uat.published.claim_policy", "system": "Placement store (published layer)", "layer": "source", "role": "dimension", "grain": "one row per policy", "primary_key": ["claim_policy_id"], "row_count": 219, "profile": "docs/data_profiles/claim_policy.md"},

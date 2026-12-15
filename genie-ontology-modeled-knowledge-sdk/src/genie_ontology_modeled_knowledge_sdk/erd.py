@@ -36,13 +36,10 @@ def merge(docs: Iterable[dict[str, Any]]) -> dict[str, Any]:
     tables: dict[str, dict] = {}
     joins: dict[str, dict] = {}
     lineage: list[dict] = []
-    caveats: list[str] = []
     produced: list[dict] = []
     project = None
     for d in docs:
         project = project or d.get("project")
-        if d.get("data_caveat") and d["data_caveat"] not in caveats:
-            caveats.append(d["data_caveat"])
         produced.append(d["produced_by"])
         for t in d["tables"]:
             old = tables.get(t["id"])
@@ -57,7 +54,7 @@ def merge(docs: Iterable[dict[str, Any]]) -> dict[str, Any]:
         for e in d.get("lineage", []):
             if e not in lineage:
                 lineage.append(e)
-    return {"project": project, "data_caveat": " / ".join(caveats), "produced_by": produced,
+    return {"project": project, "produced_by": produced,
             "tables": list(tables.values()), "joins": list(joins.values()), "lineage": lineage}
 
 
@@ -94,6 +91,25 @@ def _keys(j: dict[str, Any]) -> str:
 
 def _short(table_id: str) -> str:
     return table_id.split(".", 1)[1]  # schema.table
+
+
+LABEL_MAX = 40  # fits `GlobalClientId \u2192 global_party_id`; the hover has the rest
+
+
+def edge_label(j: dict[str, Any]) -> str:
+    """Short on-diagram label: the key column (or `left \u2192 right` when names differ), `+N` for more key columns."""
+    pairs = list(zip(j["left"]["columns"], j["right"]["columns"]))
+    a, b = pairs[0]
+    label = a if a == b else f"{a} \u2192 {b}"
+    if len(pairs) > 1:
+        label += f" +{len(pairs) - 1}"
+    return ("failed: " if j["status"] == "failed" else "") + _clip(label, LABEL_MAX)
+
+
+def join_text(j: dict[str, Any]) -> str:
+    """The full join, for hover and screen readers: `schema.table.col = schema.table.col AND ...`."""
+    lt, rt = _short(j["left"]["table"]), _short(j["right"]["table"])
+    return " AND ".join(f"{lt}.{a} = {rt}.{b}" for a, b in zip(j["left"]["columns"], j["right"]["columns"]))
 
 
 # --- layout --------------------------------------------------------------------
@@ -192,13 +208,10 @@ def _svg(model: dict[str, Any], lay: dict[str, Any], weak: float) -> str:
         left, right = _sides(j["cardinality"])
         review = j.get("review", {}).get("decision", "none")
         cls = f'edge join {j["scope"]} k-{edge_kind(j, weak)} r-{review}'
-        out.append(f'<g class="{cls}" data-edge="{_e(eid)}" tabindex="0">'
+        out.append(f'<g class="{cls}" data-edge="{_e(eid)}" tabindex="0" aria-label="{_e(join_text(j))}">'
                    f'<path class="hit" d="{p["d"]}"/>'
                    f'<path class="line" d="{p["d"]}" marker-start="url(#m-{left})" marker-end="url(#m-{right})"/>')
-        orphan = j["measures"]["left_orphan_rate"]
-        label = _clip(_keys(j), 46) + (f"  ({orphan:.1%} orphans)" if orphan else "")
-        if j["status"] == "failed":
-            label = "FAILED: " + label
+        label = edge_label(j)
         mx, my = p["mid"]
         out.append(f'<text class="elabel" x="{mx:.1f}" y="{my - 5:.1f}" text-anchor="middle">{_e(label)}</text></g>')
     for t in model["tables"]:
@@ -222,7 +235,6 @@ CSS = """
 *{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--fg);background:var(--bg)}
 header{padding:14px 20px 8px;background:var(--card);border-bottom:1px solid #e4e7eb}
 h1{font-size:18px;margin:0 0 4px}.meta{color:var(--muted);font-size:12px}
-.caveat{margin:8px 0 0;padding:8px 12px;border-radius:6px;background:#fff4e5;border:1px solid #f5c26b;color:#7a4a00;font-weight:600}
 .bar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:8px 20px;background:var(--card);border-bottom:1px solid #e4e7eb;font-size:13px}
 .bar input[type=search]{padding:5px 8px;border:1px solid #cbd2d9;border-radius:5px;min-width:220px}
 .bar button{padding:4px 10px;border:1px solid #cbd2d9;border-radius:5px;background:#fff;cursor:pointer}
@@ -249,11 +261,14 @@ aside a{color:var(--ok);cursor:pointer;text-decoration:none}aside li{margin:2px 
 .elabel{font-size:11px;fill:var(--fg);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round;pointer-events:none}
 .dim{opacity:.15}.sel rect:first-child{stroke:var(--fg);stroke-width:2.4}.edge.sel .line{stroke-width:3.4}.match rect:first-child{stroke:#f59e0b;stroke-width:3}
 .hidden{display:none}
+#tip{position:fixed;z-index:10;pointer-events:none;max-width:460px;background:#1f2933;color:#fff;border-radius:6px;padding:7px 10px;font-size:12px;line-height:1.5;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#tip .jt{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;word-break:break-word}#tip .tm{color:#cbd2d9}#tip .ti{color:#9aa5b1;font-size:11px;word-break:break-all}
 @media print{.bar,aside{display:none}main{height:auto}}
 """
 
 JS = r"""
 (function(){
+let drag=null,moved=false;
 const D=JSON.parse(document.getElementById('erd-data').textContent);
 const svg=document.getElementById('erd'),vp=document.getElementById('viewport'),panel=document.getElementById('details'),canvas=document.getElementById('canvas');
 const full=svg.viewBox.baseVal;const home=[full.x,full.y,full.width,full.height];let vb=home.slice();
@@ -285,14 +300,28 @@ function showJoin(id){const j=D.joins[id],m=j.measures;panel.replaceChildren();p
  panel.appendChild(el('h3','Query'));const pre=el('pre',j.query);panel.appendChild(pre);
  const b=el('button','Copy SQL');b.onclick=()=>navigator.clipboard&&navigator.clipboard.writeText(j.query);panel.appendChild(b);
  focus(new Set([j.left.table,j.right.table]),new Set([id]));}
+// hover: the full join
+const tip=document.getElementById('tip');
+function tipJoin(id){const j=D.joins[id],m=j.measures,lt=j.left.table.split('.').slice(1).join('.'),rt=j.right.table.split('.').slice(1).join('.');
+  tip.replaceChildren();tip.appendChild(el('div',j.left.columns.map((c,i)=>lt+'.'+c+' = '+rt+'.'+j.right.columns[i]).join(' AND '),'jt'));
+  if(j.match==='as_of')tip.appendChild(el('div','as of: '+lt+'.'+j.left.as_of_column+' >= '+rt+'.'+j.right.as_of_column,'jt'));
+  const k=D.kinds[id],bits=[j.cardinality.replace(/_/g,' '),pct(m.left_orphan_rate)+' orphans'];if(k==='weak'||k==='rejected')bits.push(k);
+  tip.appendChild(el('div',bits.join(' \u00b7 '),'tm'));if(j.status==='failed')tip.appendChild(el('div','failed: '+(j.reason||''),'tm'));tip.appendChild(el('div',id,'ti'));tip.hidden=false;}
+function tipAt(x,y){const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=Math.max(4,Math.min(x+14,window.innerWidth-w-4))+'px';tip.style.top=Math.max(4,(y+16+h>window.innerHeight?y-h-12:y+16))+'px';}
+function tipHide(){tip.hidden=true;}
+document.querySelectorAll('.edge.join').forEach(n=>{
+  n.addEventListener('mouseenter',e=>{if(drag)return;tipJoin(n.dataset.edge);tipAt(e.clientX,e.clientY);});
+  n.addEventListener('mousemove',e=>{if(drag){tipHide();return;}tipAt(e.clientX,e.clientY);});
+  n.addEventListener('mouseleave',tipHide);
+  n.addEventListener('focus',()=>{tipJoin(n.dataset.edge);const r=n.getBoundingClientRect();tipAt(r.left+r.width/2,r.top+r.height/2);});
+  n.addEventListener('blur',tipHide);});
 function select(kind,id){if(kind==='t')showTable(id);else showJoin(id);history.replaceState(null,'','#'+kind+':'+encodeURIComponent(id));}
 function reset(){clear();panel.replaceChildren(document.getElementById('intro').content.cloneNode(true));history.replaceState(null,'',location.pathname+location.search);}
 document.querySelectorAll('.node').forEach(n=>{n.addEventListener('click',e=>{e.stopPropagation();select('t',n.dataset.table);});n.addEventListener('keydown',e=>{if(e.key==='Enter')select('t',n.dataset.table);});});
 document.querySelectorAll('.edge.join').forEach(n=>{n.addEventListener('click',e=>{e.stopPropagation();select('j',n.dataset.edge);});n.addEventListener('keydown',e=>{if(e.key==='Enter')select('j',n.dataset.edge);});});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')reset();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){tipHide();reset();}});
 // pan and zoom
-let drag=null,moved=false;
-canvas.addEventListener('mousedown',e=>{drag={x:e.clientX,y:e.clientY,vb:vb.slice()};moved=false;canvas.classList.add('drag');});
+canvas.addEventListener('mousedown',e=>{tipHide();drag={x:e.clientX,y:e.clientY,vb:vb.slice()};moved=false;canvas.classList.add('drag');});
 window.addEventListener('mousemove',e=>{if(!drag)return;const r=svg.getBoundingClientRect(),s=vb[2]/r.width;const dx=(e.clientX-drag.x)*s,dy=(e.clientY-drag.y)*s;if(Math.abs(dx)+Math.abs(dy)>2)moved=true;vb=[drag.vb[0]-dx,drag.vb[1]-dy,vb[2],vb[3]];setVB();});
 window.addEventListener('mouseup',()=>{drag=null;canvas.classList.remove('drag');});
 canvas.addEventListener('click',()=>{if(!moved)reset();});
@@ -323,14 +352,13 @@ def render_html(model: dict[str, Any], *, weak: float = WEAK_ORPHAN_RATE, title:
               f'{kinds.count("weak")} with more than {weak:.0%} orphans')
     sources = "; ".join(f'session {p["session"]}' + (f', run {p["run_id"]}' if p.get("run_id") else "") + f', {p["written_at"]}'
                         for p in model["produced_by"])
-    caveat = f'<p class="caveat">{_e(model["data_caveat"])}</p>' if model.get("data_caveat") else ""
     return (
         "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
         f"<title>{_e(title)}</title><style>{CSS}</style></head><body>"
         f"<header><h1>{_e(title)}</h1><div class=\"meta\">{_e(counts)}<br>Generated from joins.json ({_e(sources)}). "
         "Every edge is a measured join; nothing is drawn by hand.</div>"
-        f"{caveat}</header>"
+        "</header>"
         "<div class=\"bar\"><input id=\"q\" type=\"search\" placeholder=\"Find a table\" aria-label=\"Find a table\">"
         "<span><button id=\"zin\" title=\"Zoom in\">+</button> <button id=\"zout\" title=\"Zoom out\">\u2212</button> <button id=\"fit\">Fit</button></span>"
         "<label><input type=\"checkbox\" checked data-filter=\".edge.within_system\"> within system</label>"
@@ -343,8 +371,9 @@ def render_html(model: dict[str, Any], *, weak: float = WEAK_ORPHAN_RATE, title:
         "<span><i class=\"sw\" style=\"border-color:var(--lin);border-top-style:dashed\"></i>lineage</span></span></div>"
         f"<main><div id=\"canvas\">{_svg(model, lay, weak)}</div><aside id=\"details\" aria-live=\"polite\"></aside></main>"
         "<template id=\"intro\"><h2>How to read it</h2><p>Columns are source systems. Click a table or a join for its "
-        "measures and the SQL that produced them. Crow's feet show cardinality: a fork is <b>many</b>, a bar is <b>one</b>. "
+        "measures and the SQL that produced them; hover a join to see it in full. Crow's feet show cardinality: a fork is <b>many</b>, a bar is <b>one</b>. "
         "Scroll to zoom, drag to pan, Esc to clear.</p></template>"
+        "<div id=\"tip\" role=\"tooltip\" hidden></div>"
         f"<script type=\"application/json\" id=\"erd-data\">{_script_json(data)}</script>"
         f"<script>{JS}</script></body></html>\n"
     )
@@ -369,8 +398,6 @@ def render_mermaid(model: dict[str, Any], *, weak: float = WEAK_ORPHAN_RATE) -> 
     n = _entity_names(ids)
     attr = re.compile(r"[^A-Za-z0-9_]")
     lines = ["erDiagram"]
-    if model.get("data_caveat"):
-        lines.append(f"  %% {model['data_caveat']}")
     for t in model["tables"]:
         lines.append(f"  {n[t['id']]} {{")
         for c in t["primary_key"]:
@@ -395,10 +422,8 @@ def render_mermaid(model: dict[str, Any], *, weak: float = WEAK_ORPHAN_RATE) -> 
 
 
 def render_markdown(model: dict[str, Any], *, weak: float = WEAK_ORPHAN_RATE, html_path: str = "erd.html") -> str:
-    """A Markdown section (caveat, Mermaid diagram, link to the interactive file) for BUILD_SUMMARY.md."""
+    """A Markdown section (Mermaid diagram, link to the interactive file) for BUILD_SUMMARY.md."""
     head = ["## Entity-relationship diagram", ""]
-    if model.get("data_caveat"):
-        head += [f"> **{model['data_caveat']}**", ""]
     head += [f"Generated from joins.json. Interactive version with measures and SQL: [{html_path}]({html_path}).", ""]
     return "\n".join(head) + "```mermaid\n" + render_mermaid(model, weak=weak) + "```\n"
 

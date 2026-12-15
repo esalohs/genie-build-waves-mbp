@@ -9,10 +9,6 @@
   "properties": {
     "version": {"const": 1},
     "project": {"type": "string", "description": "project.name"},
-    "data_caveat": {
-      "type": "string",
-      "description": "Shown on every rendering, e.g. 'DUMMY data: measures are not client results'. Set from project.yaml when the sources are synthetic."
-    },
     "produced_by": {
       "type": "object", "additionalProperties": false,
       "required": ["session", "written_at"],
