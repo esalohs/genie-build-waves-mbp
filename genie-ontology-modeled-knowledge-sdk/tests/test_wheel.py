@@ -93,6 +93,24 @@ def test_wheel_ships_every_template(wheel):
     assert not [n for n in names if "/.databricks/" in n or n.endswith(".pyc")]
 
 
+def test_wheel_ships_genie_build_waves_and_the_project_template(wheel):
+    # wtw-agentic-de deploy deploys the project's instance from this copy (no genie-build-waves checkout);
+    # wtw-agentic-de init writes project.yaml from the template.
+    with zipfile.ZipFile(wheel) as z:
+        names = set(z.namelist())
+        pkg = "genie_ontology_modeled_knowledge_sdk"
+        version = z.read(f"{pkg}/_bundled/genie_build_waves/VERSION.txt").decode().strip()
+    gbw = ROOT.parent / "genie-build-waves"
+    assert version == (gbw / "VERSION.txt").read_text().strip()
+    for rel in ("databricks.yml", "scripts/deploy_instance.py", "src/notebooks/instance_guard.py",
+                "src/notebooks/jobs_api.py", "resources/build_waves.job.yml", "resources/setup_build_waves.job.yml",
+                "src/skills/genie-build-session-runner/SKILL.md"):
+        assert f"{pkg}/_bundled/genie_build_waves/{rel}" in names, rel
+    assert not [n for n in names if n.startswith(f"{pkg}/_bundled/genie_build_waves/") and
+                n.split("/")[3] in ("tests", "docs", "examples", ".databricks")]
+    assert f"{pkg}/project_template/project.yaml" in names
+
+
 def test_init_and_scaffold_from_the_installed_wheel(wheel, tmp_path):
     """A data engineer's blank repo with only project.yaml and the installed wheel (no SDK checkout)."""
     import os
@@ -113,6 +131,13 @@ def test_init_and_scaffold_from_the_installed_wheel(wheel, tmp_path):
     where = subprocess.run([sys.executable, "-c", "import genie_ontology_modeled_knowledge_sdk as g; print(g.__file__)"],
                            cwd=repo, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
     assert where.startswith(str(site)), where  # the wheel, not the source tree
+    gbw = subprocess.run([sys.executable, "-c", "from genie_ontology_modeled_knowledge_sdk import onboard; "
+                          "print(onboard.gbw_source()); print(onboard.template_text()[:14])"],
+                         cwd=repo, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    assert gbw.returncode == 0, gbw.stderr
+    src, head = gbw.stdout.splitlines()[:2]
+    assert src.startswith(str(site)) and src.endswith("_bundled/genie_build_waves"), src
+    assert head == "# project.yaml", head
     user = "jane.doe@example.com"
     r = cli("init", "--config", "project.yaml", "--env", "dev", "--user-name", user)
     assert r.returncode == 0, r.stderr

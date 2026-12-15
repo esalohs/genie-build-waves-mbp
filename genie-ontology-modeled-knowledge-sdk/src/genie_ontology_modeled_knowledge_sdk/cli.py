@@ -2,8 +2,14 @@
 
 New subcommands:
 
-* ``init``: ``project.yaml`` -> ``sdk_config.json``, both bundle overrides files, the
-  genie-build-waves vars file and (data engineering on) ``docs/plans/de_sources.json``.
+* ``init``: the laptop onboarding (``onboard.py``). First run: a commented ``project.yaml`` template.
+  Next runs: checks it and the workspace, writes ``sdk_config.json``, both bundle overrides files, the
+  genie-build-waves vars file and (data engineering on) ``docs/plans/de_sources.json``, scaffolds, commits
+  and pushes after asking, creates the hidden workspace Git folder and uploads the overrides.
+  ``--files-only`` (implied by ``--user-name``, ``--vars-file``, ``--build-root`` or ``--dry-run``) only
+  writes the generated files, as before.
+* ``deploy``: the project's own genie-build-waves instance from the bundle in the wheel, its setup job and
+  the SDK skills; stores the build job id for the commands below.
 * ``review``: check a gate answer sheet (``reviews/<gate>/round-<n>/questions.yaml``).
 * ``install-skills``: install the SDK skills as Genie Code user skills for the build's run-as
   identity (friction item 16); ``build`` refuses to start when they are missing or at another version.
@@ -840,13 +846,22 @@ def _max_rounds(project_yaml: Path) -> dict[str, int]:
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog=PROG, description="Genie Ontology build CLI (project.yaml, review gates, build runs).")
     sub = p.add_subparsers(dest="command", metavar="command")
-    i = sub.add_parser("init", help="project.yaml -> sdk_config.json, overrides, vars file, de_sources.json")
-    i.add_argument("--config", default="project.yaml")
+    i = sub.add_parser("init", help="set up the project: project.yaml template, checks, generated files, Git folder")
+    i.add_argument("--yes", dest="push", action="store_const", const=True, default=None,
+                   help="commit and push without asking")
+    i.add_argument("--no-push", dest="push", action="store_const", const=False,
+                   help="do not commit or push: print the commands instead")
+    i.add_argument("--git-provider", default=None, help="Git provider for the workspace Git folder (default: from the origin URL)")
+    i.add_argument("--skip-checks", action="store_true", help="go on when a workspace check needs action")
+    i.add_argument("--files-only", action="store_true",
+                   help="only write the generated files (no checks, scaffold, Git or workspace changes)")
+    i.add_argument("--config", default="project.yaml", help="(--files-only) the project.yaml to read")
     i.add_argument("--env", default=None, help="environment in project.yaml (default: the only one)")
     i.add_argument("--project-dir", default=None, help="default: the folder of --config")
     i.add_argument("--user-name", default="", help="your user name, for the dev_<user>_ schema prefix")
     i.add_argument("--vars-file", default=None, help="genie-build-waves vars file to write (outside the project)")
-    i.add_argument("--force", action="store_true", help="overwrite generated files that were edited")
+    i.add_argument("--force", action="store_true",
+                   help="overwrite edited files (--files-only: generated files; otherwise: scaffolded files)")
     i.add_argument("--dry-run", action="store_true")
     i.add_argument("--profile", default=None, help="Databricks CLI profile (only used to look up pages_domain by name)")
     i.add_argument("--build-root", default=None,
@@ -873,15 +888,22 @@ def _parser() -> argparse.ArgumentParser:
     k.add_argument("--profile", default=None, help="Databricks CLI profile")
     k.add_argument("--force", action="store_true", help="replace same-named skill folders the SDK did not install")
     k.add_argument("--dry-run", action="store_true")
+    d = sub.add_parser("deploy", help="deploy this project's build instance, run its setup, install the skills")
+    d.add_argument("--project-dir", default=".")
+    d.add_argument("--profile", default=None, help="Databricks CLI profile (default: the one init used)")
+    d.add_argument("--check-only", action="store_true", help="run the pre-deploy checks only")
+    d.add_argument("--force", action="store_true", help="deploy even when the instance checks find problems")
+    d.add_argument("--skip-setup", action="store_true", help="do not run the setup job after deploying")
+    d.add_argument("--skip-skills", action="store_true", help="do not install the SDK skills")
     for name, text in (("build", "start the build job"), ("status", "where the last build run is"),
                        ("continue", "resume after a gate review"), ("restart", "new run from a wave after a fix")):
         c = sub.add_parser(name, help=text)
-        c.add_argument("--job-id", type=int, required=True, help="the instance's build job id (setup output)")
-        c.add_argument("--profile", default=None, help="Databricks CLI profile")
+        c.add_argument("--job-id", type=int, default=None, help="the instance's build job id (default: from deploy)")
+        c.add_argument("--profile", default=None, help="Databricks CLI profile (default: the one init used)")
         c.add_argument("--project-dir", default=".")
         c.add_argument("--manifest", default=None, help="default: <project-dir>/docs/plans/waves.json")
         if name == "build":
-            c.add_argument("--vars-file", required=True)
+            c.add_argument("--vars-file", default=None, help="default: the vars file init wrote")
             c.add_argument("--sdk-version", default=None, help="SDK version the skills must be at (default: the installed SDK)")
             c.add_argument("--skip-skills-check", action="store_true", help="start even if the SDK skills are not installed")
         if name == "continue":
@@ -940,6 +962,17 @@ def main(argv: list[str] | None = None, *, ws: Any = None) -> int:
     if not args.command:
         parser.print_help()
         return 2
+    if args.command == "init" and not (args.files_only or args.user_name or args.vars_file or args.build_root
+                                       or args.dry_run):
+        from . import onboard
+
+        return onboard.init(args.project_dir or ".", env=args.env, profile=args.profile, push=args.push,
+                            provider=args.git_provider, skip_checks=args.skip_checks, force=args.force, ws=ws)
+    if args.command == "deploy":
+        from . import onboard
+
+        return onboard.deploy(args.project_dir, profile=args.profile, check_only=args.check_only, force=args.force,
+                              skip_setup=args.skip_setup, skip_skills=args.skip_skills, ws=ws)
     if args.command == "init":
         rep = init_project(
             args.config, env=args.env, project_dir=args.project_dir, user_name=args.user_name,
@@ -994,8 +1027,21 @@ def main(argv: list[str] | None = None, *, ws: Any = None) -> int:
         print(f"{rep['folder']}: SDK {rep['version']} skills {'planned' if args.dry_run else 'installed'} for {user}")
         return 0
     project_dir = Path(args.project_dir)
+    from .onboard import state_for
+
+    state = state_for(project_dir)
+    if args.job_id is None:
+        args.job_id = state.get("build_job_id")
+        if not args.job_id:
+            print(f"error: no build job id: run `{PROG} deploy` first, or pass --job-id", file=sys.stderr)
+            return 2
+    if getattr(args, "vars_file", "unset") is None and args.command == "build":
+        args.vars_file = state.get("vars_file")
+        if not args.vars_file:
+            print(f"error: no vars file: run `{PROG} init` first, or pass --vars-file", file=sys.stderr)
+            return 2
     manifest = load_manifest(args.manifest or project_dir / "docs" / "plans" / "waves.json")
-    client = ws if ws is not None else _workspace(args.profile)
+    client = ws if ws is not None else _workspace(args.profile or state.get("profile"))
     if args.command == "build":
         if not args.skip_skills_check:
             from . import __version__

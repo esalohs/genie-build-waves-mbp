@@ -1,0 +1,68 @@
+# project.yaml: what this build is for and where it runs. Written by `wtw-agentic-de init`.
+#
+# 1. Replace every value in <angle brackets> (brackets included). Optional sections are commented out.
+# 2. Run `wtw-agentic-de init` again: it checks this file against the workspace, writes the generated
+#    files, offers to commit and push them, and creates your workspace Git folder.
+#
+# Field reference: docs/design/project-yaml.md in the SDK. Worked example: marine_lr.project.yaml.
+# This file is committed: never put secrets or tokens in it.
+version: 1
+
+project:
+  name: {{project_name}}                    # snake_case id: job names, bundle names
+  domain_name: <domain name, snake_case, e.g. marine_cargo_loss_ratio>
+  # What the business asked for, in their words (at least 20 characters). Drives research, the
+  # benchmark questions and acceptance.
+  request: >-
+    <what the business asked for, in their words>
+  # How the domain works and the decisions that move the answer (at least 20 characters).
+  domain_context: >-
+    <how the domain works, in a few sentences>
+  owners:
+    engineering: [{{user}}]
+    # business: [<business owner email or group>]   # answers the Gate 3 acceptance questions
+    # data: [<data owner email or group>]            # answers the Gate 1 and Gate 2 data questions
+
+toolkit:
+  sdk_version: {{sdk_version}}                      # the installed wtw-agentic-de
+  genie_build_waves_version: {{genie_build_waves_version}}   # the build runner this SDK ships
+
+sources:
+  systems:
+    - name: <source system name, e.g. Claims and policy>
+      # Schemas to profile (catalog.schema). Profiling proposes the tables; Gate 1 asks you to confirm them.
+      schemas: [<catalog.schema>]
+      # tables: [<catalog.schema.table>]           # or name tables instead of whole schemas
+
+data_engineering:
+  enabled: true                       # build a pipeline from the sources (false: model the sources as they are)
+  # Optional: totals from the business's own system that the pipeline must reconcile to (Gate 2).
+  # reconciliation:
+  #   controls:
+  #     - name: <control name>
+  #       path: <folder under controls_root>/
+  #       format: csv
+  #       authority: authoritative      # or sample: differences become findings, not blockers
+  #       keys: [<key column>, <key column>]
+  #       measures: [<measure column>]
+  #       currency: native
+  #       as_of: "<YYYY-MM-DD>"
+  #       tolerance: {relative: 0.001, absolute: 1.00}
+
+build:
+  branch: {{branch}}                  # the branch you are on; the build commits here, never to main
+
+environments:
+  dev:
+    workspace_host: {{workspace_host}}
+    bundle_target: dev
+    # SQL warehouse for profiling and validation.{{warehouses_comment}}
+    warehouse_id: <warehouse id>
+    # Where the build writes: transform (pipeline) and published (semantic layer) schemas. In the dev
+    # target they get your dev_<user>_ prefix. You need CREATE SCHEMA on the catalog.{{catalogs_comment}}
+    destination: {catalog: <catalog>, transform_schema: transform, published_schema: published}
+    # The SDK schema your platform admin set up (it holds the SDK wheels and skills).
+    sdk: {catalog: <sdk catalog>, schema: <sdk schema>}
+    # pages_domain: <Discover domain name or id>   # publishes the glossary pages; omit to dry run them
+    # controls_root: /Volumes/<catalog>/<schema>/<volume>   # needed with reconciliation controls
+    # readers: [<group>]                            # who can query the Genie Agents

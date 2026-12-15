@@ -38,7 +38,7 @@ gos-benchmark = "genie_ontology_modeled_knowledge_sdk.cli:gos_benchmark"
 where = ["src"]
 
 [tool.setuptools.package-data]
-genie_ontology_modeled_knowledge_sdk = ["schemas/*.json"]
+genie_ontology_modeled_knowledge_sdk = ["schemas/*.json", "project_template/*.yaml"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
