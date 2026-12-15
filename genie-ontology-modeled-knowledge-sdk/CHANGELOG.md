@@ -2,6 +2,11 @@
 
 All notable changes to the Genie Ontology Modeled Knowledge SDK. The version has one source, `pyproject.toml`; `genie_ontology_modeled_knowledge_sdk.__version__` reads it (see `tests/test_version.py`).
 
+## Unreleased (0.1.4)
+
+* The wheel ships the project templates as `_bundled/templates/`; `wtw-agentic-de scaffold` uses them when it does not run from an SDK checkout, so a project can be scaffolded from the installed wheel alone (`--sdk-root` still selects a checkout). Checked: scaffolding the marine `project.yaml` from the installed wheel and from a checkout gives identical files.
+* `wtw-agentic-de scaffold` takes the project name and branch from `project.yaml` (next to `--config` or in `--target`) instead of the target folder name, so the manifest branch matches the `build_branch` that `init` writes (marine: repo folder `marine-lr-ontology`, branch `genie-build-marine_lr`). `--project-name` / `--branch` still override, with a warning when they differ.
+
 ## 0.1.3 (2026-12-14)
 
 Fixes from the marine cargo loss ratio build (fork PR #1).

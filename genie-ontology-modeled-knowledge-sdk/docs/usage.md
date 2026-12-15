@@ -67,8 +67,10 @@ Re-running with the same inputs changes nothing. Edited files (scaffold files, o
 The scaffold is also available from a terminal with the installed SDK:
 
 ```bash
-gos-scaffold --config <project>/sdk_config.json --target <project> --project-name <name> --sdk-root <sdk checkout>
+wtw-agentic-de scaffold --config <project>/sdk_config.json --target <project>
 ```
+
+No SDK checkout is needed: from 0.1.4 the wheel ships the templates (`_bundled/templates/`) and the scaffold uses them when it does not run from a checkout. `--sdk-root <sdk checkout>` uses a checkout's templates instead. The project name and branch come from `project.yaml` (`project.name`, `build.branch`, default `genie-build-<name>`, the same values `init` writes), found next to `--config` or in `--target`. `--project-name` and `--branch` override them, with a warning when they differ. Without a `project.yaml`, the project is named after the target folder.
 
 The scaffold writes:
 

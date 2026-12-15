@@ -81,6 +81,55 @@ def test_wheel_ships_every_skill(wheel):
             assert f"genie_ontology_modeled_knowledge_sdk/_skills/{f.relative_to(skills_root).as_posix()}" in names, f
 
 
+def test_wheel_ships_every_template(wheel):
+    # wtw-agentic-de scaffold uses _bundled/ as the SDK root when there is no checkout.
+    with zipfile.ZipFile(wheel) as z:
+        names = set(z.namelist())
+    tdir = ROOT / "templates"
+    files = [f for f in tdir.rglob("*") if f.is_file() and not {"__pycache__", ".databricks", ".ipynb_checkpoints"} & set(f.parts)]
+    assert len(files) > 20
+    for f in files:
+        assert f"genie_ontology_modeled_knowledge_sdk/_bundled/templates/{f.relative_to(tdir).as_posix()}" in names, f
+    assert not [n for n in names if "/.databricks/" in n or n.endswith(".pyc")]
+
+
+def test_init_and_scaffold_from_the_installed_wheel(wheel, tmp_path):
+    """A data engineer's blank repo with only project.yaml and the installed wheel (no SDK checkout)."""
+    import os
+    import shutil
+
+    site, repo = tmp_path / "site", tmp_path / "marine-lr-ontology"  # folder name != project name
+    proc = subprocess.run([sys.executable, "-m", "pip", "install", "--no-deps", "-q", "--target", str(site), str(wheel)],
+                          capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    assert proc.returncode == 0, proc.stderr[-500:]
+    repo.mkdir()
+    shutil.copy(ROOT / "docs/design/examples/marine_lr.project.yaml", repo / "project.yaml")
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"} | {"PYTHONPATH": str(site), "PYTHONDONTWRITEBYTECODE": "1"}
+
+    def cli(*args):
+        return subprocess.run([sys.executable, "-m", "genie_ontology_modeled_knowledge_sdk.cli", *args], cwd=repo, env=env,
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+    where = subprocess.run([sys.executable, "-c", "import genie_ontology_modeled_knowledge_sdk as g; print(g.__file__)"],
+                           cwd=repo, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
+    assert where.startswith(str(site)), where  # the wheel, not the source tree
+    user = "jane.doe@example.com"
+    r = cli("init", "--config", "project.yaml", "--env", "dev", "--user-name", user)
+    assert r.returncode == 0, r.stderr
+    r = cli("scaffold", "--config", "sdk_config.json", "--target", ".", "--user-name", user,
+            "--build-root", "/Workspace/Users/jane.doe@example.com/marine-lr-ontology")
+    assert r.returncode == 0, r.stderr
+    for rel in ("docs/plans/waves.json", "ontology-metric-views/databricks.yml", "ontology-genie-agents/databricks.yml",
+                "ontology-metric-views/.gitignore", "docs/plans/de_sources.json"):
+        assert (repo / rel).is_file(), rel
+    import json
+
+    manifest = json.loads((repo / "docs/plans/waves.json").read_text())
+    waves = [w["wave_id"] for w in manifest["waves"]]
+    assert "d0" in waves and "a2" in waves  # data engineering run kit (de_sources.json from init)
+    assert manifest["branch"] == "genie-build-marine_lr"  # from project.yaml, as init writes it
+
+
 def test_wheel_entry_points(wheel):
     with zipfile.ZipFile(wheel) as z:
         ep = next(n for n in z.namelist() if n.endswith(".dist-info/entry_points.txt"))

@@ -63,6 +63,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from genie_ontology_modeled_knowledge_sdk.config import SdkConfig, config_from_dict, load_config
 
 __all__ = [
@@ -543,9 +545,53 @@ def scaffold_project(
 
 
 def _default_sdk_root() -> Path:
-    # src/genie_ontology_modeled_knowledge_sdk/scaffold.py -> SDK root is two levels above the package.
-    # Installed from the wheel, there is no checkout: pass --sdk-root (templates live there).
-    return Path(__file__).resolve().parents[2]
+    """The SDK checkout when this module runs from one, else the templates packaged in the wheel.
+
+    Checkout: ``src/genie_ontology_modeled_knowledge_sdk/scaffold.py`` is two levels below the SDK root.
+    Wheel: ``setup.py`` packages ``templates/`` as ``_bundled/templates/`` next to this module.
+    """
+    here = Path(__file__).resolve().parent
+    checkout = here.parents[1]
+    if (checkout / "templates").is_dir():
+        return checkout
+    bundled = here / "_bundled"
+    if (bundled / "templates").is_dir():
+        return bundled
+    raise FileNotFoundError("no SDK templates: not in an SDK checkout and the installed wheel has no "
+                            "_bundled/templates/ (install a 0.1.4 or later wheel, or pass --sdk-root)")
+
+
+PROJECT_FILE = "project.yaml"
+
+
+def project_yaml_names(config: str | Path, target: str | Path) -> tuple[Path, str, str] | None:
+    """``(path, project name, branch)`` from the project's ``project.yaml``, or ``None`` without one.
+
+    Looks next to ``--config`` first (``wtw-agentic-de init`` writes ``sdk_config.json`` there), then in
+    ``target``. The branch defaults to ``genie-build-<name>``, as ``init`` writes it into the vars file.
+    """
+    for folder in dict.fromkeys((Path(config).resolve().parent, Path(target).resolve())):
+        p = folder / PROJECT_FILE
+        if p.is_file():
+            doc = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+            name = str(((doc.get("project") or {}).get("name")) or "").strip()
+            if not name:
+                raise ValueError(f"{p}: project.name is not set")
+            branch = str(((doc.get("build") or {}).get("branch")) or f"genie-build-{name}").strip()
+            return p, name, branch
+    return None
+
+
+def _names(args: argparse.Namespace) -> tuple[str | None, str | None, list[str]]:
+    """Project name and branch: the flag when given, else ``project.yaml``, else ``None`` (folder name)."""
+    found = project_yaml_names(args.config, args.target)
+    if found is None:
+        return args.project_name, args.branch, []
+    path, name, branch = found
+    notes = [f"{flag} '{given}' differs from {path} ({value}); using {flag}"
+             for flag, given, value in (("--project-name", args.project_name, name), ("--branch", args.branch, branch))
+             if given and given != value]
+    return args.project_name or name, args.branch or branch, notes
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -555,10 +601,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--config", required=True, help="sdk_config.json (or .yml)")
     parser.add_argument("--target", required=True, help="project folder to create or complete")
-    parser.add_argument("--sdk-root", default=None, help="SDK root (default: this package's repo)")
-    parser.add_argument("--project-name", default=None)
+    parser.add_argument("--sdk-root", default=None,
+                        help="SDK root with templates/ (default: the SDK checkout, else the templates in the wheel)")
+    parser.add_argument("--project-name", default=None,
+                        help="default: project.name in project.yaml (next to --config or in --target), else the target folder name")
     parser.add_argument("--bundle-target", default="dev")
-    parser.add_argument("--branch", default=None, help="build feature branch (default genie-build-<project>)")
+    parser.add_argument("--branch", default=None,
+                        help="build feature branch (default: build.branch in project.yaml, else genie-build-<project>)")
     parser.add_argument("--force", action="store_true", help="overwrite files that differ")
     parser.add_argument(
         "--vendor",
@@ -574,20 +623,23 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         cfg = load_config(args.config)
+        project_name, branch, notes = _names(args)
+        for n in notes:
+            print(f"scaffold: warning: {n}", file=sys.stderr)
         report = scaffold_project(
             cfg,
             args.target,
-            args.sdk_root or _default_sdk_root(),
+            args.sdk_root or _default_sdk_root(),  # FileNotFoundError is reported below
             force=args.force,
-            project_name=args.project_name,
+            project_name=project_name,
             bundle_target=args.bundle_target,
-            branch=args.branch,
+            branch=branch,
             vendor=args.vendor,
             data_engineering=args.data_engineering,
             user_name=args.user_name,
             build_root=args.build_root,
         )
-    except (ValueError, FileNotFoundError) as e:
+    except (ValueError, OSError, yaml.YAMLError) as e:  # OSError covers FileNotFoundError
         print(f"scaffold: {e}", file=sys.stderr)
         return 1
     print(json.dumps(report.to_dict(), indent=2))
