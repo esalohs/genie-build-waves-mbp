@@ -16,6 +16,7 @@ from genie_ontology_modeled_knowledge_sdk.config import validate_config
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "docs" / "design" / "examples"
 USER = "ethan.lee@databricks.com"
+WS_ROOT = "/Workspace/Users/ethan.lee@databricks.com/marine-lr-ontology"
 
 pytestmark = pytest.mark.skipif(not EXAMPLES.is_dir(), reason="no SDK source tree (design examples)")
 
@@ -34,7 +35,8 @@ def _project(tmp_path: Path, mutate=None, name: str = "marine_lr.project.yaml") 
 
 def test_init_marine_writes_published_sources_and_dev_prefixed_schemas(tmp_path):
     proj = _project(tmp_path)
-    rep = cli.init_project(proj, env="dev", user_name=USER, vars_file=tmp_path.parent / f"{tmp_path.name}.vars.json")
+    rep = cli.init_project(proj, env="dev", user_name=USER, vars_file=tmp_path.parent / f"{tmp_path.name}.vars.json",
+                           build_root=WS_ROOT)
     assert rep["errors"] == []
     cfg = json.loads((tmp_path / "sdk_config.json").read_text())
     assert validate_config(cfg) == []
@@ -54,6 +56,30 @@ def test_init_marine_writes_published_sources_and_dev_prefixed_schemas(tmp_path)
     vars_values = json.loads((tmp_path.parent / f"{tmp_path.name}.vars.json").read_text())
     assert vars_values["build_branch"] == "genie-build-marine_lr"
     assert vars_values["instance_suffix"] == "-marine-lr"
+    assert (vars_values["build_root"], vars_values["manifest_path"]) == (WS_ROOT, f"{WS_ROOT}/docs/plans/waves.json")
+    assert (tmp_path / "sdk_config.json").is_file()  # generated files still go to the local folder
+
+
+def test_init_vars_file_from_a_local_folder_needs_build_root(tmp_path):
+    proj = _project(tmp_path)
+    rep = cli.init_project(proj, env="dev", user_name=USER, vars_file=tmp_path.parent / "v.json")
+    assert len(rep["errors"]) == 1 and "pass --build-root /Workspace/Users/<you>/<repo>" in rep["errors"][0]
+    assert not (tmp_path / "sdk_config.json").exists() and not (tmp_path.parent / "v.json").exists()
+    rep = cli.init_project(proj, env="dev", user_name=USER, vars_file=tmp_path.parent / "v.json", build_root=str(tmp_path))
+    assert "must be the project's workspace path" in rep["errors"][0]
+    rep = cli.init_project(proj, env="dev", user_name=USER, vars_file=tmp_path / "docs/v.json", build_root=WS_ROOT)
+    assert "must be outside the project" in rep["errors"][0]
+    assert cli.init_project(proj, env="dev", user_name=USER, dry_run=True)["errors"] == []  # no vars file: no need
+
+
+def test_init_cli_passes_build_root(tmp_path, capsys):
+    proj = _project(tmp_path)
+    vars_file = tmp_path.parent / f"{tmp_path.name}.cli.vars.json"
+    assert cli.main(["init", "--config", str(proj), "--user-name", USER, "--vars-file", str(vars_file),
+                     "--build-root", WS_ROOT + "/"]) == 0
+    assert json.loads(vars_file.read_text())["build_root"] == WS_ROOT  # trailing slash dropped
+    assert cli.main(["init", "--config", str(proj), "--user-name", USER, "--vars-file", str(vars_file), "--force"]) == 1
+    assert "--build-root" in capsys.readouterr().err
 
 
 def test_init_data_engineering_off_uses_sources_and_warns_on_transform_schema(tmp_path):

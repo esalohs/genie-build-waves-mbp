@@ -8,6 +8,8 @@ Codifies the Rapid Ontology Standup methodology into a repeatable, metadata-driv
 
 ## Quickstart
 
+From a laptop with `project.yaml` (data engineers): follow [docs/quickstart-data-engineer.md](docs/quickstart-data-engineer.md), from installing the wheel to answering the review gates. In the workspace with the guided notebook:
+
 1. Read the [usage guide](docs/usage.md) (prerequisites, overrides files, running a build).
 2. Install the SDK wheel (see [Getting the SDK](#getting-the-sdk)) and run the guided `notebooks/init_ontology_project` notebook on serverless: fill the widgets, fix any `check_prereqs` / `validate_config` / `check_access` problem, then set `target_dir` and scaffold your project. Run it from a copy, not inside the SDK Git folder ([usage guide](docs/usage.md)).
 3. Write the two gitignored `variable-overrides.json` files, render the agent files and run `databricks bundle validate --strict` on both bundles.

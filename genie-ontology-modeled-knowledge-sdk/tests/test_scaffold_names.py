@@ -25,7 +25,8 @@ def _repo(tmp_path: Path, mutate=None, folder: str = "marine-lr-ontology") -> Pa
     if mutate:
         mutate(doc)
     (repo / "project.yaml").write_text(yaml.safe_dump(doc, sort_keys=False))
-    rep = cli.init_project(repo / "project.yaml", env="dev", user_name=USER, vars_file=tmp_path / "vars.json")
+    rep = cli.init_project(repo / "project.yaml", env="dev", user_name=USER, vars_file=tmp_path / "vars.json",
+                           build_root=f"/Workspace/Users/{USER}/{folder}")
     assert rep["errors"] == []
     return repo
 

@@ -1,6 +1,6 @@
 # Using the Genie Ontology Modeled Knowledge SDK
 
-This guide runs the SDK pipeline end to end for one domain: scaffold a project, set the workspace overrides, run the pipeline with a genie-build-waves instance and the run kit, and check the outputs of each wave. The [TPC-H example](../examples/tpch/README.md) is a complete project produced this way by build-0.
+This guide runs the SDK pipeline end to end for one domain: scaffold a project, set the workspace overrides, run the pipeline with a genie-build-waves instance and the run kit, and check the outputs of each wave. The [TPC-H example](../examples/tpch/README.md) is a complete project produced this way by build-0. To run a project from a laptop with `project.yaml` (`wtw-agentic-de init`, `scaffold`, `build`), follow the [data engineer quickstart](quickstart-data-engineer.md).
 
 Build-0 dogfooded the SDK through its own manifest ([docs/plans/waves.json](plans/waves.json)), not through the run kit. Known run-kit gaps are listed in [build-1 request R3](plans/build-1/REQUESTS.md) and in [build-0 observations](build-0-observations.md); read them before a customer run.
 

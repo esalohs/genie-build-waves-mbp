@@ -393,11 +393,17 @@ def init_project(
     dry_run: bool = False,
     ws: Any = None,
     profile: str | None = None,
+    build_root: str | None = None,
 ) -> dict[str, Any]:
     """Validate ``project.yaml`` and write the generated files. Returns a report dict.
 
     ``errors`` non-empty means nothing was written. The workspace is only called to look up a
     ``pages_domain`` given by name (``ws``, else a client for ``profile``).
+
+    ``build_root`` is the project's Git folder in the workspace (``/Workspace/...``), which the build
+    job runs from; it goes into the vars file (``build_root``, ``manifest_path``) and the setup checks.
+    Default: the project folder, which is only right when ``init`` runs in the workspace. Generated
+    files are always written to the local project folder.
     """
     from .setup_project import project_overrides, write_json, write_overrides, write_vars_file, vars_file_values
 
@@ -409,6 +415,16 @@ def init_project(
     try:
         env_name = pick_env(doc, env)
         root = str(Path(project_dir) if project_dir else Path(config).resolve().parent)
+        workspace_root = (build_root or "").rstrip("/") or root
+        if build_root and not str(build_root).startswith("/Workspace/"):
+            raise ValueError(f"--build-root '{build_root}' must be the project's workspace path (/Workspace/...)")
+        if vars_file and not workspace_root.startswith("/Workspace/"):
+            raise ValueError(
+                f"the vars file needs the project's workspace path, but '{root}' is a local folder: pass "
+                "--build-root /Workspace/Users/<you>/<repo> (the Git folder the build job runs from)")
+        vf = Path(vars_file).resolve() if vars_file else None
+        if vf is not None and (vf == Path(root).resolve() or Path(root).resolve() in vf.parents):
+            raise ValueError(f"vars file '{vars_file}' must be outside the project '{root}' (it holds workspace paths)")
         report["env"] = env_name
         report["warnings"] = project_warnings(doc, env_name)
         e = doc["environments"][env_name]
@@ -432,7 +448,7 @@ def init_project(
             warnings.simplefilter("ignore", UserWarning)  # reported once below, in the warnings list
             cfg = sdk_config_from_project(doc, env_name, user_name)
             de = de_sources_from_project(doc, env_name, user_name) if de_enabled(doc) else None
-            inputs = project_inputs_from_project(doc, env_name, root, user_name, str(vars_file or ""))
+            inputs = project_inputs_from_project(doc, env_name, workspace_root, user_name, str(vars_file or ""))
         report["warnings"] += config_warnings(cfg)
     except (ValueError, KeyError) as e:
         report["errors"] = [str(e)]
@@ -833,6 +849,9 @@ def _parser() -> argparse.ArgumentParser:
     i.add_argument("--force", action="store_true", help="overwrite generated files that were edited")
     i.add_argument("--dry-run", action="store_true")
     i.add_argument("--profile", default=None, help="Databricks CLI profile (only used to look up pages_domain by name)")
+    i.add_argument("--build-root", default=None,
+                   help="the project's Git folder in the workspace (/Workspace/...), for the vars file; "
+                        "required when init runs outside the workspace and writes --vars-file")
     r = sub.add_parser("review", help="check a gate answer sheet")
     r.add_argument("sheet", nargs="?", help="questions.yaml (default: latest round of --gate)")
     r.add_argument("--gate", choices=sorted(GATES), default=None)
@@ -925,6 +944,7 @@ def main(argv: list[str] | None = None, *, ws: Any = None) -> int:
         rep = init_project(
             args.config, env=args.env, project_dir=args.project_dir, user_name=args.user_name,
             vars_file=args.vars_file, force=args.force, dry_run=args.dry_run, ws=ws, profile=args.profile,
+            build_root=args.build_root,
         )
         for n in rep.get("notes", []):
             print(f"note: {n}", file=sys.stderr)
