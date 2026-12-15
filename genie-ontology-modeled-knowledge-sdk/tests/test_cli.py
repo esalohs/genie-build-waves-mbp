@@ -200,11 +200,27 @@ def _task(key: str, result: str = "SUCCESS") -> NS:
     return NS(task_key=key, state=NS(result_state=result, life_cycle_state="TERMINATED"))
 
 
+RUN_PARAMS = [NS(name="branch", value="genie-build-x", default="main"), NS(name="build_root", value=None, default="/W/x"),
+              NS(name="manifest_path", value="/W/x/docs/plans/waves.json", default="")]
+
+
 class FakeJobs:
-    def __init__(self, tasks, life="TERMINATED", repair_error=None, repairs=()):
+    """One stopped run; the deployed job's tasks are ``job_keys`` (default: the run's), ``page_size`` a page."""
+
+    def __init__(self, tasks, life="TERMINATED", repair_error=None, repairs=(), job_keys=None, page_size=100,
+                 run_now_error=None):
         self.run = NS(run_id=77, state=NS(life_cycle_state=life), tasks=tasks, run_page_url="https://x/run/77",
-                      repair_history=[NS(id=i, type="REPAIR") for i in repairs])
+                      repair_history=[NS(id=i, type="REPAIR") for i in repairs], job_parameters=RUN_PARAMS)
         self.repair_error, self.repaired, self.started = repair_error, None, None
+        self.job_keys = list(job_keys) if job_keys is not None else [t.task_key for t in tasks]
+        self.page_size, self.run_now_error, self.pages_read = page_size, run_now_error, 0
+
+    def get(self, job_id, page_token=None):
+        start = int(page_token or 0)
+        self.pages_read += 1
+        chunk = self.job_keys[start:start + self.page_size]
+        more = start + self.page_size < len(self.job_keys)
+        return NS(settings=NS(tasks=[NS(task_key=k) for k in chunk]), next_page_token=str(start + self.page_size) if more else None)
 
     def list_runs(self, job_id, limit):
         return [NS(run_id=self.run.run_id)]
@@ -218,14 +234,20 @@ class FakeJobs:
         self.repaired = kw
 
     def run_now(self, **kw):
+        if self.run_now_error:
+            raise RuntimeError(self.run_now_error)
         self.started = kw
         return NS(run_id=78)
 
 
 def _gate_stop_ws(**kw) -> NS:
     tasks = [_task("wd3_sessions"), _task("wd3_gate_check"), _task("wd4_sessions"), _task("wd4_gate_check", "FAILED"),
-             _task("wd5_sessions", "UPSTREAM_FAILED"), _task("wd5_gate_check", "UPSTREAM_FAILED")]
+             _task("wd5_sessions", "UPSTREAM_FAILED"), _task("wd5_gate_check", "UPSTREAM_FAILED"),
+             _task("build_verdict", "UPSTREAM_FAILED")]
     return NS(jobs=FakeJobs(tasks, **kw))
+
+
+PARAMS = {"branch": "genie-build-x", "build_root": "/W/x", "manifest_path": "/W/x/docs/plans/waves.json"}
 
 
 def _write_round(project: Path, sheet: dict, n: int = 1) -> Path:
@@ -258,15 +280,18 @@ def test_continue_refuses_incomplete_sheet(tmp_path):
     assert plan["problems"]
 
 
-def test_continue_approved_repairs_from_gate_wave(tmp_path):
+def test_continue_approved_starts_new_run_from_gate_wave(tmp_path):
+    # A gate stop is a blocked session, whose iteration ends SUCCESS: repair would re-run nothing (item 15).
     _write_round(tmp_path, _answered())
     ws = _gate_stop_ws(repairs=(5,))
     plan = cli.plan_continue(ws, 1, MANIFEST, tmp_path, check_git=_no_git)
     assert plan["problems"] == []
-    assert (plan["resume_wave"], plan["rerun_tasks"]) == ("d4", ["wd4_gate_check", "wd4_sessions"])
-    assert cli.apply_continue(ws, plan)["ok"]
-    assert ws.jobs.repaired == {"run_id": 77, "rerun_tasks": ["wd4_gate_check", "wd4_sessions"],
-                                "rerun_dependent_tasks": True, "latest_repair_id": 5}
+    assert (plan["resume_wave"], plan["only"]) == ("d4", ["wd4_sessions", "wd4_gate_check", "wd5_sessions",
+                                                         "wd5_gate_check", "build_verdict"])
+    res = cli.apply_continue(ws, plan)
+    assert res["ok"] and res["run_id"] == 78
+    assert ws.jobs.started == {"job_id": 1, "job_parameters": PARAMS, "only": plan["only"]}
+    assert ws.jobs.repaired is None
 
 
 def test_continue_rejected_goes_back_to_design_wave(tmp_path):
@@ -301,11 +326,15 @@ def test_continue_reports_unpushed_answers(tmp_path):
 
 def test_continue_non_gate_failure_needs_from_wave(tmp_path):
     tasks = [_task("wd3_sessions", "FAILED"), _task("wd4_sessions", "UPSTREAM_FAILED")]
-    ws = NS(jobs=FakeJobs(tasks))
+    ws = NS(jobs=FakeJobs(tasks, job_keys=["wd3_sessions", "wd4_sessions", "wd5_sessions"]))
     plan = cli.plan_continue(ws, 1, MANIFEST, tmp_path)
     assert any("--from-wave d3" in p for p in plan["problems"])
     plan = cli.plan_continue(ws, 1, MANIFEST, tmp_path, from_wave="d3")
-    assert (plan["problems"], plan["rerun_tasks"]) == ([], ["wd3_sessions"])
+    assert (plan["problems"], plan["only"]) == ([], ["wd3_sessions", "wd4_sessions", "wd5_sessions"])
+    # A deployed job without a later wave is refused, not restarted partially.
+    ws = NS(jobs=FakeJobs(tasks))
+    plan = cli.plan_continue(ws, 1, MANIFEST, tmp_path, from_wave="d3")
+    assert any("wave(s) d5" in p and "redeploy" in p for p in plan["problems"])
 
 
 def test_continue_refuses_running_run(tmp_path):
@@ -313,12 +342,77 @@ def test_continue_refuses_running_run(tmp_path):
     assert any("wait for it to stop" in p for p in plan["problems"])
 
 
-def test_continue_repair_failure_falls_back_with_message(tmp_path):
+def test_continue_run_now_failure_gives_local_cli_payload(tmp_path):
     _write_round(tmp_path, _answered())
-    ws = _gate_stop_ws(repair_error="run too old")
+    ws = _gate_stop_ws(run_now_error="permission denied")
     plan = cli.plan_continue(ws, 1, MANIFEST, tmp_path, check_git=_no_git)
     res = cli.apply_continue(ws, plan)
-    assert not res["ok"] and "start a new run from wave d4" in res["message"]
+    assert not res["ok"] and "permission denied" in res["message"] and "jobs run-now --json @restart.json" in res["message"]
+    assert res["payload"] == {"job_id": 1, "job_parameters": PARAMS, "only": plan["only"]}
+
+
+# --- restart (friction item 15) ---------------------------------------------
+
+
+def test_restart_only_covers_wave_and_later_plus_verdict_in_job_order():
+    keys = ["wd3_sync", "wd3_sessions", "wd4_sync", "wd4_sessions", "wd4_gate_check", "wd5_sessions", "build_verdict"]
+    assert cli.restart_only(keys, MANIFEST, "d4") == ["wd4_sync", "wd4_sessions", "wd4_gate_check", "wd5_sessions", "build_verdict"]
+
+
+def test_restart_only_does_not_confuse_wave_1_with_wave_10():
+    m = {"waves": [{"wave_id": str(i)} for i in (1, 2, 10)]}
+    assert cli.restart_only(["w1_s", "w2_s", "w10_s", "build_verdict"], m, "2") == ["w2_s", "w10_s", "build_verdict"]
+
+
+def test_restart_refuses_when_job_lacks_a_later_wave():
+    with pytest.raises(ValueError, match="wave\\(s\\) d5.*redeploy"):
+        cli.restart_only(["wd4_sessions", "build_verdict"], MANIFEST, "d4")
+    with pytest.raises(ValueError, match="not a runnable wave"):
+        cli.restart_only(["wd4_sessions"], MANIFEST, "zz")
+
+
+def test_job_task_keys_reads_every_page():
+    keys = [f"wd4_t{i:03d}" for i in range(250)]
+    ws = NS(jobs=FakeJobs([_task("wd4_t000")], job_keys=keys))
+    assert cli.job_task_keys(ws, 1) == keys and ws.jobs.pages_read == 3
+
+
+def test_restart_uses_last_run_parameters_and_the_deployed_job_tasks(tmp_path, capsys):
+    # The old run only reached wd3; the redeployed job has all waves: only comes from the job.
+    ws = NS(jobs=FakeJobs([_task("wd3_sessions", "FAILED")], job_keys=["wd3_sessions", "wd4_sessions", "wd5_sessions", "build_verdict"]))
+    manifest = tmp_path / "waves.json"
+    manifest.write_text(json.dumps(MANIFEST))
+    assert cli.main(["restart", "--job-id", "9", "--from-wave", "d3", "--manifest", str(manifest)], ws=ws) == 0
+    assert ws.jobs.started == {"job_id": 9, "job_parameters": PARAMS,
+                               "only": ["wd3_sessions", "wd4_sessions", "wd5_sessions", "build_verdict"]}
+    assert "started run 78 of job 9 from wave d3 (4 task(s)" in capsys.readouterr().out
+
+
+def test_restart_dry_run_prints_run_now_json_and_starts_nothing(tmp_path, capsys):
+    ws = _gate_stop_ws()
+    manifest = tmp_path / "waves.json"
+    manifest.write_text(json.dumps(MANIFEST))
+    vars_file = tmp_path / "vars.json"
+    vars_file.write_text(json.dumps({"build_branch": "other", "build_root": "/W/y", "manifest_path": "/W/y/m.json"}))
+    assert cli.main(["restart", "--job-id", "9", "--from-wave", "d5", "--manifest", str(manifest),
+                     "--vars-file", str(vars_file), "--dry-run"], ws=ws) == 0
+    out = capsys.readouterr().out
+    body = json.loads(out[out.index("{"):])
+    assert body == {"job_id": 9, "job_parameters": {"branch": "other", "build_root": "/W/y", "manifest_path": "/W/y/m.json"},
+                    "only": ["wd5_sessions", "wd5_gate_check", "build_verdict"]}
+    assert ws.jobs.started is None
+
+
+def test_restart_refuses_while_a_run_is_active(tmp_path):
+    plan = cli.plan_restart(_gate_stop_ws(life="RUNNING"), 1, MANIFEST, "d4")
+    assert any("wait for it to stop" in p for p in plan["problems"])
+
+
+def test_restart_without_runs_needs_vars_file():
+    ws = NS(jobs=FakeJobs([]))
+    ws.jobs.list_runs = lambda job_id, limit: []
+    plan = cli.plan_restart(ws, 1, MANIFEST, "d4")
+    assert any("--vars-file" in p for p in plan["problems"])
 
 
 def test_build_starts_job_with_vars_file_parameters(tmp_path, capsys):

@@ -8,7 +8,10 @@ New subcommands:
 * ``install-skills``: install the SDK skills as Genie Code user skills for the build's run-as
   identity (friction item 16); ``build`` refuses to start when they are missing or at another version.
 * ``build`` / ``status`` / ``continue``: start the build job, report where it stopped, and
-  resume it after a gate is signed off (Jobs repair from the resume wave).
+  resume it after a gate is signed off (a new run of the resume wave onward).
+* ``restart``: start a new run from a wave after a fix (friction item 15). Repair cannot do this: a
+  session that ends ``blocked`` or ``fail`` still finishes its iteration SUCCESS, so a repair re-runs
+  nothing (genie-build-waves README, "Why not repair?"), and every gate stop is a ``blocked`` session.
 
 Shipped subcommands (same arguments as the old ``gos-*`` commands, which stay as aliases
 with a "renamed" notice for one release): ``check-config``, ``validate-mv``,
@@ -578,28 +581,108 @@ def plan_continue(
                 plan["problems"].append(f"resume wave '{resume}' for another '{gate}' round is not in the manifest")
                 return plan
             plan["resume_wave"] = resume
-    keys = [t.task_key for t in run.tasks or [] if wave_of(t.task_key, waves) == plan["resume_wave"]]
-    if not keys:
-        plan["problems"].append(f"run {run.run_id} has no tasks for wave {plan['resume_wave']}")
-    plan["rerun_tasks"] = sorted(keys)
-    history = [h for h in getattr(run, "repair_history", None) or [] if _val(getattr(h, "type", "")) == "REPAIR"]
-    plan["latest_repair_id"] = history[-1].id if history else None
+    plan["job_id"] = job_id
+    try:
+        plan["only"] = restart_only(job_task_keys(ws, job_id), manifest, plan["resume_wave"])
+    except ValueError as e:
+        plan["problems"].append(str(e))
+        return plan
+    plan["job_parameters"] = run_parameters(run)
     return plan
 
 
-def apply_continue(ws: Any, plan: dict[str, Any]) -> dict[str, Any]:
-    kwargs: dict[str, Any] = {"run_id": plan["run_id"], "rerun_tasks": plan["rerun_tasks"], "rerun_dependent_tasks": True}
-    if plan.get("latest_repair_id") is not None:
-        kwargs["latest_repair_id"] = plan["latest_repair_id"]
+# --- restart from a wave (friction item 15) ------------------------------------
+
+VERDICT_TASK = "build_verdict"
+
+
+def job_task_keys(ws: Any, job_id: int) -> list[str]:
+    """Task keys of the build job as deployed now (follows ``next_page_token``: jobs list 100 tasks a page)."""
+    keys: list[str] = []
+    token = None
+    while True:
+        job = ws.jobs.get(job_id, page_token=token) if token else ws.jobs.get(job_id)
+        keys += [t.task_key for t in getattr(getattr(job, "settings", None), "tasks", None) or []]
+        token = getattr(job, "next_page_token", None)
+        if not token:
+            return list(dict.fromkeys(keys))
+
+
+def restart_only(task_keys: list[str], manifest: dict[str, Any], from_wave: str) -> list[str]:
+    """``only`` for a new run from ``from_wave``: its tasks and every later wave's (manifest order), plus
+    ``build_verdict`` (without it the run gets no verdict and a failed gate leaves it SUCCESS).
+
+    ``ValueError`` if the wave is not runnable, or the deployed job has no tasks for it or a later wave
+    (the job is older than the manifest: redeploy and rerun setup first).
+    """
+    waves = wave_ids(manifest)
+    if from_wave not in waves:
+        raise ValueError(f"wave '{from_wave}' is not a runnable wave in the manifest")
+    later = waves[waves.index(from_wave):]
+    only = [k for k in task_keys if wave_of(k, waves) in set(later)]
+    have = {wave_of(k, waves) for k in only}
+    missing = [w for w in later if w not in have]
+    if missing:
+        raise ValueError(
+            f"the build job has no tasks for wave(s) {', '.join(missing)}: it does not match the manifest "
+            "(redeploy the instance and rerun its setup job, then restart)"
+        )
+    if VERDICT_TASK in task_keys:
+        only.append(VERDICT_TASK)
+    return only
+
+
+def run_parameters(run: Any) -> dict[str, str]:
+    """Job parameters a run used (value, else the default it ran with)."""
+    out = {}
+    for p in getattr(run, "job_parameters", None) or []:
+        v = getattr(p, "value", None)
+        out[p.name] = v if v is not None else (getattr(p, "default", None) or "")
+    return out
+
+
+def restart_payload(job_id: int, only: list[str], params: dict[str, str]) -> dict[str, Any]:
+    """Body for ``databricks jobs run-now --json`` (the same call ``restart_run`` makes)."""
+    return {"job_id": job_id, "job_parameters": params, "only": only}
+
+
+def restart_run(ws: Any, job_id: int, from_wave: str, only: list[str], params: dict[str, str]) -> dict[str, Any]:
+    payload = restart_payload(job_id, only, params)
     try:
-        ws.jobs.repair_run(**kwargs)
-    except Exception as e:  # noqa: BLE001 - report and fall back
-        return {
-            "ok": False,
-            "message": f"repair of run {plan['run_id']} failed ({e}); start a new run from wave "
-            f"{plan['resume_wave']} instead (friction item 15: restart-from-wave helper, not built yet)",
-        }
-    return {"ok": True, "message": f"repairing run {plan['run_id']} from wave {plan['resume_wave']} ({len(plan['rerun_tasks'])} task(s) and everything after)"}
+        waiter = ws.jobs.run_now(job_id=job_id, job_parameters=params, only=only)
+    except Exception as e:  # noqa: BLE001 - report with the manual command
+        return {"ok": False, "payload": payload,
+                "message": f"could not start a run of job {job_id} from wave {from_wave} ({e}). Same call with the "
+                           f"local CLI: save the payload below as restart.json, then `databricks jobs run-now --json @restart.json`"}
+    run_id = getattr(waiter, "run_id", None) or getattr(getattr(waiter, "response", None), "run_id", "?")
+    return {"ok": True, "run_id": run_id, "payload": payload,
+            "message": f"started run {run_id} of job {job_id} from wave {from_wave} ({len(only)} task(s); earlier waves show as skipped)"}
+
+
+def apply_continue(ws: Any, plan: dict[str, Any]) -> dict[str, Any]:
+    return restart_run(ws, plan["job_id"], plan["resume_wave"], plan["only"], plan["job_parameters"])
+
+
+def plan_restart(
+    ws: Any, job_id: int, manifest: dict[str, Any], from_wave: str, params: dict[str, str] | None = None
+) -> dict[str, Any]:
+    """New run from ``from_wave`` after a fix. Parameters: ``params`` (vars file), else the last run's."""
+    plan: dict[str, Any] = {"job_id": job_id, "resume_wave": from_wave, "problems": []}
+    run = latest_run(ws, job_id)
+    if run is not None:
+        life = _val(getattr(run.state, "life_cycle_state", ""))
+        if life not in ("TERMINATED", "INTERNAL_ERROR", "SKIPPED"):
+            plan["problems"].append(f"run {run.run_id} is {life}: wait for it to stop (or cancel it) first")
+            return plan
+    plan["job_parameters"] = params if params is not None else (run_parameters(run) if run is not None else {})
+    if not plan["job_parameters"]:
+        plan["problems"].append("no job parameters: the job has no earlier run, so pass --vars-file")
+        return plan
+    try:
+        plan["only"] = restart_only(job_task_keys(ws, job_id), manifest, from_wave)
+    except ValueError as e:
+        plan["problems"].append(str(e))
+    return plan
 
 
 def job_run_as(ws: Any, job_id: int) -> str:
@@ -610,12 +693,17 @@ def job_run_as(ws: Any, job_id: int) -> str:
     return who or getattr(job, "run_as_user_name", None) or getattr(job, "creator_user_name", "") or ""
 
 
-def start_build(ws: Any, job_id: int, vars_values: dict[str, Any]) -> Any:
-    params = {
+def vars_parameters(vars_values: dict[str, Any]) -> dict[str, str]:
+    """Build job parameters from a genie-build-waves vars file (``build_branch`` -> ``branch``)."""
+    return {
         "branch": vars_values.get("build_branch", ""),
         "build_root": vars_values.get("build_root", ""),
         "manifest_path": vars_values.get("manifest_path", ""),
     }
+
+
+def start_build(ws: Any, job_id: int, vars_values: dict[str, Any]) -> Any:
+    params = vars_parameters(vars_values)
     return ws.jobs.run_now(job_id=job_id, job_parameters={k: v for k, v in params.items() if v})
 
 
@@ -660,7 +748,8 @@ def _parser() -> argparse.ArgumentParser:
     k.add_argument("--profile", default=None, help="Databricks CLI profile")
     k.add_argument("--force", action="store_true", help="replace same-named skill folders the SDK did not install")
     k.add_argument("--dry-run", action="store_true")
-    for name, text in (("build", "start the build job"), ("status", "where the last build run is"), ("continue", "resume after a gate or a fix")):
+    for name, text in (("build", "start the build job"), ("status", "where the last build run is"),
+                       ("continue", "resume after a gate review"), ("restart", "new run from a wave after a fix")):
         c = sub.add_parser(name, help=text)
         c.add_argument("--job-id", type=int, required=True, help="the instance's build job id (setup output)")
         c.add_argument("--profile", default=None, help="Databricks CLI profile")
@@ -672,7 +761,11 @@ def _parser() -> argparse.ArgumentParser:
             c.add_argument("--skip-skills-check", action="store_true", help="start even if the SDK skills are not installed")
         if name == "continue":
             c.add_argument("--from-wave", default=None, help="resume from this wave (after a fix, or to override)")
-            c.add_argument("--dry-run", action="store_true")
+            c.add_argument("--dry-run", action="store_true", help="print the run-now JSON instead of starting")
+        if name == "restart":
+            c.add_argument("--from-wave", required=True, help="first wave to run (its tasks and every later wave's)")
+            c.add_argument("--vars-file", default=None, help="job parameters (default: the last run's)")
+            c.add_argument("--dry-run", action="store_true", help="print the run-now JSON instead of starting")
     for name in SHIPPED:
         sub.add_parser(name, help="(shipped) same arguments as before", add_help=False)
     return p
@@ -762,19 +855,28 @@ def main(argv: list[str] | None = None, *, ws: Any = None) -> int:
         if st.get("url"):
             print(st["url"])
         return 0
-    plan = plan_continue(
-        client, args.job_id, manifest, project_dir, from_wave=args.from_wave,
-        max_rounds=_max_rounds(project_dir / "project.yaml"),
-    )
+    if args.command == "restart":
+        params = vars_parameters(json.loads(Path(args.vars_file).read_text(encoding="utf-8"))) if args.vars_file else None
+        plan = plan_restart(client, args.job_id, manifest, args.from_wave, params)
+    else:
+        plan = plan_continue(
+            client, args.job_id, manifest, project_dir, from_wave=args.from_wave,
+            max_rounds=_max_rounds(project_dir / "project.yaml"),
+        )
     for pr in plan["problems"]:
         print(f"open: {pr}", file=sys.stderr)
     if plan["problems"]:
         return 1
+    payload = restart_payload(plan["job_id"], plan["only"], plan["job_parameters"])
     if args.dry_run:
-        print(f"would repair run {plan['run_id']} from wave {plan['resume_wave']}: {', '.join(plan['rerun_tasks'])}")
+        print(f"would start a new run of job {plan['job_id']} from wave {plan['resume_wave']} "
+              f"({len(plan['only'])} task(s)); same call with the local CLI: databricks jobs run-now --json @restart.json")
+        print(json.dumps(payload, indent=2))
         return 0
-    res = apply_continue(client, plan)
+    res = restart_run(client, plan["job_id"], plan["resume_wave"], plan["only"], plan["job_parameters"])
     print(res["message"], file=sys.stdout if res["ok"] else sys.stderr)
+    if not res["ok"]:
+        print(json.dumps(payload, indent=2), file=sys.stderr)
     return 0 if res["ok"] else 1
 
 

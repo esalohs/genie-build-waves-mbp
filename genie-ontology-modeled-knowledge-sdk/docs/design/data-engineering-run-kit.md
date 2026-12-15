@@ -56,7 +56,7 @@ A gate is a wave with one small session (G1, G2, G3) that reads the latest round
 * **Not signed off or incomplete:** the session ends `blocked` with "awaiting Gate N review" and changes nothing. The wave fails, so the build run stops there and later waves don't run. The CLI reports it as waiting for review, not as a failure.
 * **Signed off:** it appends the answers to `reviews/decisions.yaml` and passes.
 
-Resuming uses Jobs **repair** on the same run (`rerun_tasks` plus `rerun_dependent_tasks`, checked against the API), which is how the marine build was resumed from wave 3. Each wave's branch sync step pulls the pushed answers first. `wtw-agentic-de continue` picks the restart point from the answer sheet:
+Resuming starts a **new run** of the build job with `only` set to the resume wave's tasks, every later wave's tasks and `build_verdict`, with the stopped run's job parameters. That is how the marine build was resumed from wave 3 (157 task keys, friction item 15). Repair cannot resume a gate: a session that ends `blocked` still finishes its iteration SUCCESS, so a repair re-runs nothing (genie-build-waves README, "Why not repair?"). The `only` list comes from the job as deployed now, and the restart is refused if the job lacks a wave the manifest needs. Each wave's branch sync step pulls the pushed answers first. `wtw-agentic-de continue` picks the restart point from the answer sheet:
 
 | Gate | `approve: true` resumes from | `approve: false` resumes from |
 | --- | --- | --- |
@@ -83,6 +83,6 @@ After `max_rounds` for a gate, `wtw-agentic-de continue` refuses and asks for a 
 3. **Gate stops show as failed runs** in the Jobs UI.
    **Recommendation: accept it for now.** The G session's status file says `blocked` with "awaiting Gate N review", and `wtw-agentic-de status` reports it as waiting. Add a `waiting` status to genie-build-waves later, only if people are confused by it in practice.
 4. **Repair limits:** not verified how long a finished run stays repairable, or how a repaired run counts for "written during this run" checks over days.
-   **Recommendation: `wtw-agentic-de continue` tries repair first and falls back to a new run starting at the resume wave** (friction item 15), and the "written during this run" checks compare against the wave's start, not the run's. Test both on the marine rerun.
+   **Decided by the code (friction item 15): `continue` and `restart` always start a new run from the resume wave**, never repair, so repair age limits do not matter. `--dry-run` prints the `jobs run-now` JSON for the local CLI. Still open: the "written during this run" checks should compare against the wave's start, which a new run already gives. Test on the marine rerun.
 5. **New plans:** sessions 20-28 and G1-G3 have plan files in `templates/run-de/plans/`. Scope, join proofs and reconciliation are written as plans first; move them into SDK skills only if the marine rerun shows they're reused or too long for a plan.
 6. **Data engineering off:** today's waves, plus `a1`-`a2` for Gate 3.
