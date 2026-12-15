@@ -19,6 +19,7 @@ Pure Python: no Spark imports. Databricks access goes through an injected
 from __future__ import annotations
 
 import json
+import re
 import warnings
 from collections.abc import Iterable
 from dataclasses import dataclass, field, fields
@@ -170,21 +171,53 @@ def validate_config(d: Any) -> list[str]:
     return errors
 
 
+# Values that identify a shipped example config (examples/tpch/sdk_config.json,
+# docs/customer-path/sdk_config.example.json). tests/test_config.py keeps these in step with the files.
+EXAMPLE_VALUES: dict[str, dict[str, str]] = {
+    "examples/tpch/sdk_config.json": {"domain_name": "tpch_supply_chain", "target_schema": "ontology_tpch"},
+    "docs/customer-path/sdk_config.example.json": {"domain_name": "bakehouse_retail_sales"},
+}
+# Text fields a copy should always rewrite: the examples' opening words.
+EXAMPLE_TEXTS: dict[str, tuple[str, ...]] = {
+    "domain_context": ("TPC-H supply chain:", "Bakehouse retail franchise sales:"),  # prefixes
+}
+_PLACEHOLDER = re.compile(r"^<[a-z0-9_]+>$")
+
+
+def _example_warnings(d: dict[str, Any]) -> list[str]:
+    """Values still left from an example config or a placeholder (friction item 10)."""
+    out: list[str] = []
+    for source, values in EXAMPLE_VALUES.items():
+        for key, example in values.items():
+            if d.get(key) == example:
+                out.append(f"{key}: '{example}' is the value in the example {source}; set your own")
+    for key, prefixes in EXAMPLE_TEXTS.items():
+        text = d.get(key)
+        if isinstance(text, str) and text.lstrip().startswith(prefixes):
+            out.append(f"{key}: still the example's text ('{text.strip()[:40]}...'); describe your own domain")
+    for key, value in d.items():
+        if isinstance(value, str) and _PLACEHOLDER.match(value.strip()):
+            out.append(f"{key}: '{value}' is a placeholder; fill it in")
+    return out
+
+
 def config_warnings(d: Any) -> list[str]:
     """Non-fatal advice for a raw config dict (empty list = nothing to report).
 
     ``max_metric_views_per_agent`` above ``AGENT_DATA_SOURCE_LIMIT`` (30): a Genie
-    Agent holds at most 30 data sources, so agents are split at 30 anyway.
+    Agent holds at most 30 data sources, so agents are split at 30 anyway. Values
+    left from a shipped example config, and ``<placeholder>`` values.
     """
     if not isinstance(d, dict):
         return []
+    out: list[str] = []
     value = d.get("max_metric_views_per_agent")
     if isinstance(value, int) and not isinstance(value, bool) and value > AGENT_DATA_SOURCE_LIMIT:
-        return [
+        out.append(
             f"max_metric_views_per_agent: {value} is above {AGENT_DATA_SOURCE_LIMIT}, the most data sources "
             f"a Genie Agent can hold; agents are split at {AGENT_DATA_SOURCE_LIMIT} metric views"
-        ]
-    return []
+        )
+    return out + _example_warnings(d)
 
 
 def config_from_dict(d: dict[str, Any]) -> SdkConfig:

@@ -309,6 +309,79 @@ def project_inputs_from_project(
     )
 
 
+DOMAIN_ID = re.compile(r"^(?:domains/)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$", re.I)
+
+
+def _paged(ws: Any, path: str, items: Callable[[dict[str, Any]], list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    token = None
+    while True:
+        body = ws.api_client.do("GET", path, query={"page_token": token} if token else None) or {}
+        out += items(body)
+        token = body.get("next_page_token")
+        if not token:
+            return out
+
+
+def list_domains(ws: Any) -> list[dict[str, Any]]:
+    """Every Discover domain the caller can see, following page tokens.
+
+    ``GET /api/2.0/domains`` first: it accepts token auth (notebooks, jobs, CLI profiles). If it is refused
+    (it can need account-level domain permissions), ``recommended-domains``, which the Discover page uses
+    but which refuses token-based access (checked 2026-12-15).
+    """
+    try:
+        return _paged(ws, "/api/2.0/domains", lambda b: list(b.get("domains") or []))
+    except Exception as first:  # noqa: BLE001
+        try:
+            return _paged(ws, "/api/2.0/recommendation/recommended-domains",
+                          lambda b: [r["domain"] for r in b.get("domain_recommendations") or [] if r.get("domain")])
+        except Exception as second:  # noqa: BLE001
+            raise RuntimeError(f"/api/2.0/domains: {first}; recommended-domains: {second}") from second
+
+
+def _domain_label(d: dict[str, Any]) -> str:
+    shown = d.get("display_name") or d.get("tag_key") or d.get("domain_id")
+    path = f" [{d['tag_key']}]" if d.get("tag_key") and d.get("tag_key") != shown else ""
+    return f"{shown}{path} (domains/{d.get('domain_id')})"
+
+
+def resolve_pages_domain(value: str, ws: Any) -> str:
+    """``domains/<uuid>`` for a domain id, display name, Discover path (``neso/connections``) or its last part.
+
+    An id is returned without calling the workspace. A name must match exactly one domain (case-insensitive);
+    ``ValueError`` lists the candidates otherwise (friction item 7).
+    """
+    v = value.strip()
+    m = DOMAIN_ID.match(v)
+    if m:
+        return f"domains/{m.group(1).lower()}"
+    try:
+        domains = list_domains(ws)
+    except Exception as exc:  # noqa: BLE001 - permissions, network: report, don't crash init
+        raise ValueError(f"pages_domain '{v}': could not list Discover domains ({exc}); use the id (domains/<uuid>)") from exc
+    want = v.casefold()
+
+    def names(d: dict[str, Any]) -> set[str]:
+        tag = d.get("tag_key") or ""
+        return {s.casefold() for s in (d.get("display_name"), tag, tag.rsplit("/", 1)[-1]) if s}
+
+    exact = [d for d in domains if (d.get("tag_key") or "").casefold() == want]  # a path names one domain
+    found = exact or [d for d in domains if want in names(d)]
+    if len(found) == 1:
+        return f"domains/{found[0]['domain_id']}"
+    if found:
+        raise ValueError(f"pages_domain '{v}' matches {len(found)} Discover domains; use its path or id: "
+                         + "; ".join(sorted(_domain_label(d) for d in found)))
+    import difflib
+
+    by_name = {n: d for d in domains for n in names(d)}
+    close = [_domain_label(by_name[n]) for n in difflib.get_close_matches(want, list(by_name), n=5, cutoff=0.6)]
+    hint = ("; closest: " + "; ".join(dict.fromkeys(close))) if close else ""
+    raise ValueError(f"pages_domain '{v}': no Discover domain with that name or path among the "
+                     f"{len(domains)} you can see{hint}")
+
+
 def init_project(
     config: str | Path,
     *,
@@ -318,10 +391,13 @@ def init_project(
     vars_file: str | Path | None = None,
     force: bool = False,
     dry_run: bool = False,
+    ws: Any = None,
+    profile: str | None = None,
 ) -> dict[str, Any]:
     """Validate ``project.yaml`` and write the generated files. Returns a report dict.
 
-    ``errors`` non-empty means nothing was written.
+    ``errors`` non-empty means nothing was written. The workspace is only called to look up a
+    ``pages_domain`` given by name (``ws``, else a client for ``profile``).
     """
     from .setup_project import project_overrides, write_json, write_overrides, write_vars_file, vars_file_values
 
@@ -335,9 +411,29 @@ def init_project(
         root = str(Path(project_dir) if project_dir else Path(config).resolve().parent)
         report["env"] = env_name
         report["warnings"] = project_warnings(doc, env_name)
-        cfg = sdk_config_from_project(doc, env_name, user_name)
-        de = de_sources_from_project(doc, env_name, user_name) if de_enabled(doc) else None
-        inputs = project_inputs_from_project(doc, env_name, root, user_name, str(vars_file or ""))
+        e = doc["environments"][env_name]
+        if e.get("pages_domain"):
+            given = str(e["pages_domain"])
+            client = ws
+            if client is None and not DOMAIN_ID.match(given.strip()):
+                try:
+                    client = _workspace(profile)
+                except Exception as exc:  # noqa: BLE001 - no credentials or unknown profile
+                    raise ValueError(f"pages_domain '{given}' is a name, so init looks it up in the workspace, but "
+                                     f"could not connect ({exc}); pass --profile, or use the id (domains/<uuid>)") from exc
+            e["pages_domain"] = resolve_pages_domain(given, client)
+            if e["pages_domain"] != given:
+                report.setdefault("notes", []).append(f"pages_domain '{given}' -> {e['pages_domain']}")
+        import warnings
+
+        from .config import config_warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)  # reported once below, in the warnings list
+            cfg = sdk_config_from_project(doc, env_name, user_name)
+            de = de_sources_from_project(doc, env_name, user_name) if de_enabled(doc) else None
+            inputs = project_inputs_from_project(doc, env_name, root, user_name, str(vars_file or ""))
+        report["warnings"] += config_warnings(cfg)
     except (ValueError, KeyError) as e:
         report["errors"] = [str(e)]
         return report
@@ -736,6 +832,7 @@ def _parser() -> argparse.ArgumentParser:
     i.add_argument("--vars-file", default=None, help="genie-build-waves vars file to write (outside the project)")
     i.add_argument("--force", action="store_true", help="overwrite generated files that were edited")
     i.add_argument("--dry-run", action="store_true")
+    i.add_argument("--profile", default=None, help="Databricks CLI profile (only used to look up pages_domain by name)")
     r = sub.add_parser("review", help="check a gate answer sheet")
     r.add_argument("sheet", nargs="?", help="questions.yaml (default: latest round of --gate)")
     r.add_argument("--gate", choices=sorted(GATES), default=None)
@@ -810,8 +907,10 @@ def main(argv: list[str] | None = None, *, ws: Any = None) -> int:
     if args.command == "init":
         rep = init_project(
             args.config, env=args.env, project_dir=args.project_dir, user_name=args.user_name,
-            vars_file=args.vars_file, force=args.force, dry_run=args.dry_run,
+            vars_file=args.vars_file, force=args.force, dry_run=args.dry_run, ws=ws, profile=args.profile,
         )
+        for n in rep.get("notes", []):
+            print(f"note: {n}", file=sys.stderr)
         for e in rep["errors"]:
             print(f"error: {e}", file=sys.stderr)
         for w in rep["warnings"]:

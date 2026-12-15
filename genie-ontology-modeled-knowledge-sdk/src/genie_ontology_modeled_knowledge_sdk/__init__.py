@@ -67,19 +67,26 @@ def check_config_main(argv: list[str] | None = None) -> int:
     import argparse
     import sys
 
-    from genie_ontology_modeled_knowledge_sdk.config import load_config, validate_config
+    import warnings
+
+    from genie_ontology_modeled_knowledge_sdk.config import config_warnings, load_config, validate_config
 
     parser = argparse.ArgumentParser(
         prog="gos-check-config", description="Validate an sdk_config.json / .yml against the SDK input contract."
     )
     parser.add_argument("config", help="path to sdk_config.json or sdk_config.yml")
     args = parser.parse_args(argv)
-    try:
-        cfg = load_config(args.config)
-    except (OSError, ValueError) as e:
-        print(f"gos-check-config: {e}", file=sys.stderr)
-        return 1
-    errors = validate_config(cfg.to_dict())
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)  # printed below as warning: lines instead
+        try:
+            cfg = load_config(args.config)
+        except (OSError, ValueError) as e:
+            print(f"gos-check-config: {e}", file=sys.stderr)
+            return 1
+        d = cfg.to_dict()
+        errors = validate_config(d)
+    for w in config_warnings(d):
+        print(f"warning: {w}", file=sys.stderr)
     for err in errors:
         print(f"error: {err}", file=sys.stderr)
     print(f"{args.config}: {len(errors)} error(s)")

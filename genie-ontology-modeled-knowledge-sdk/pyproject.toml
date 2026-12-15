@@ -43,6 +43,12 @@ genie_ontology_modeled_knowledge_sdk = ["schemas/*.json"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+# The TPC-H example is the shared test fixture, so its example-value warnings (friction item 10) are expected
+# everywhere; tests that check them use pytest.warns, which still sees them.
+filterwarnings = [
+    "ignore:.*is the value in the example:UserWarning",
+    "ignore:.*still the example's text:UserWarning",
+]
 
 [tool.ruff]
 line-length = 120
