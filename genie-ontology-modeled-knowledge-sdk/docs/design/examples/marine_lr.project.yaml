@@ -77,10 +77,13 @@ data_engineering:
         path: claims/incurred_by_client/     # relative to environments.<env>.controls_root
         format: csv
         authority: authoritative            # TODO: confirm with the client (open decision 3.12)
-        keys: [client_id, underwriting_year]
+        # Dev (dummy data): SYNTHETIC file client_incurred_claims_2026-12-10.csv, computed from the published
+        # claims (client_id = loss_claims.client_party_id, underwriting_year = PAS inception year). Replace it
+        # with the client's report for a real build.
+        keys: [client_id, underwriting_year, currency_code]   # native currency: one row per currency
         measures: [incurred, paid, outstanding]
         currency: native
-        as_of: "2026-11-30"                 # TODO: extract date of the files (quote dates)
+        as_of: "2026-12-10"                 # extract date of the files (quote dates); dummy data valuation
         tolerance: {relative: 0.001, absolute: 1.00}
 
 # Questions are not configured here: each gate writes them to reviews/<gate>/round-<n>/questions.yaml
