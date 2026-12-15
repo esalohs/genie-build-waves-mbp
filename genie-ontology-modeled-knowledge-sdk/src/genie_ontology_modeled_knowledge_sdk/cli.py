@@ -741,6 +741,12 @@ def _parser() -> argparse.ArgumentParser:
     r.add_argument("--gate", choices=sorted(GATES), default=None)
     r.add_argument("--project-dir", default=".")
     r.add_argument("--no-git", action="store_true", help="skip the committed-and-pushed check")
+    e = sub.add_parser("erd", help="entity-relationship diagram (HTML + Mermaid) from joins.json")
+    e.add_argument("--project-dir", default=".")
+    e.add_argument("--joins", action="append", default=None,
+                   help="joins.json file (repeatable; default: the project's " + ", ".join(ERD_DEFAULT_JOINS) + ")")
+    e.add_argument("--out-dir", default=None, help="default: <project-dir>/docs/erd")
+    e.add_argument("--weak-orphan-rate", type=float, default=None, help="flag joins above this left orphan rate (default 0.05)")
     k = sub.add_parser("install-skills", help="install the SDK skills as Genie Code user skills")
     k.add_argument("--user", default=None, help="user name or service principal application id (default: you)")
     k.add_argument("--job-id", type=int, default=None, help="install for this build job's run-as identity")
@@ -769,6 +775,27 @@ def _parser() -> argparse.ArgumentParser:
     for name in SHIPPED:
         sub.add_parser(name, help="(shipped) same arguments as before", add_help=False)
     return p
+
+
+ERD_DEFAULT_JOINS = ("docs/data_profiles/joins.json", "docs/joins/joins.json")
+
+
+def _erd(args: argparse.Namespace) -> int:
+    from . import erd
+
+    project_dir = Path(args.project_dir)
+    paths = [Path(p) for p in args.joins] if args.joins else [project_dir / p for p in ERD_DEFAULT_JOINS if (project_dir / p).is_file()]
+    if not paths:
+        print(f"error: no joins.json under {project_dir} (looked for {', '.join(ERD_DEFAULT_JOINS)})", file=sys.stderr)
+        return 1
+    weak = erd.WEAK_ORPHAN_RATE if args.weak_orphan_rate is None else args.weak_orphan_rate
+    try:
+        res = erd.write(paths, Path(args.out_dir) if args.out_dir else project_dir / "docs" / "erd", weak=weak)
+    except (ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"wrote {res['html']} and {res['markdown']} ({res['tables']} tables, {res['joins']} joins)")
+    return 0
 
 
 def main(argv: list[str] | None = None, *, ws: Any = None) -> int:
@@ -813,6 +840,8 @@ def main(argv: list[str] | None = None, *, ws: Any = None) -> int:
             print(f"open: {pr}")
         print(f"{sheet}: " + (f"{len(problems)} item(s) open" if problems else "complete"))
         return 1 if problems else 0
+    if args.command == "erd":
+        return _erd(args)
     if args.command == "install-skills":
         from . import __version__
         from .skills_install import install

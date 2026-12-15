@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://databricks.com/genie-ontology/joins.schema.json",
+  "title": "joins.json (DRAFT v1)",
+  "description": "Measured tables and joins of a project, written by the build: session 04 writes docs/data_profiles/joins.json (joins inside one source system), session 22 writes docs/joins/joins.json (joins between systems, DE run kit only). The ERD and the join tables in review packages and BUILD_SUMMARY.md are generated from these files, never drawn by hand. Rules JSON Schema cannot express are listed in docs/design/joins-format.md and checked by the gate.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "produced_by", "tables", "joins"],
+  "properties": {
+    "version": {"const": 1},
+    "project": {"type": "string", "description": "project.name"},
+    "data_caveat": {
+      "type": "string",
+      "description": "Shown on every rendering, e.g. 'DUMMY data: measures are not client results'. Set from project.yaml when the sources are synthetic."
+    },
+    "produced_by": {
+      "type": "object", "additionalProperties": false,
+      "required": ["session", "written_at"],
+      "properties": {
+        "session": {"type": "string", "description": "Session id, e.g. '04' or '22'"},
+        "run_id": {"type": "string", "description": "Build job run id (string: run ids exceed 2^53 in some clients)"},
+        "written_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "tables": {
+      "type": "array", "minItems": 1,
+      "items": {"$ref": "#/$defs/table"}
+    },
+    "joins": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/join"}
+    },
+    "lineage": {
+      "type": "array",
+      "description": "Derivation edges (a table built from another), drawn apart from joins. Not a relationship: no keys or cardinality.",
+      "items": {"$ref": "#/$defs/lineage"}
+    }
+  },
+  "$defs": {
+    "fqn": {"type": "string", "pattern": "^[^.\\s]+\\.[^.\\s]+\\.[^.\\s]+$", "description": "catalog.schema.table"},
+    "rate": {"type": "number", "minimum": 0, "maximum": 1},
+    "columns": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "table": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "system", "layer", "role", "grain", "primary_key", "row_count"],
+      "properties": {
+        "id": {"$ref": "#/$defs/fqn"},
+        "system": {"type": "string", "description": "project.yaml sources.systems[].name"},
+        "layer": {"enum": ["source", "transform", "published"], "description": "source: an input table; transform / published: written by the build's pipeline"},
+        "role": {"enum": ["fact", "dimension", "bridge", "reference", "audit", "other"]},
+        "grain": {"type": "string", "description": "One row per ..."},
+        "primary_key": {"$ref": "#/$defs/columns", "description": "Verified unique (0 duplicates on the full table)"},
+        "row_count": {"type": "integer", "minimum": 0},
+        "exact": {"type": "boolean", "default": true, "description": "false when counts come from a sample"},
+        "profile": {"type": "string", "description": "Repo path of the table's profile, e.g. docs/data_profiles/pas_policy.md"},
+        "description": {"type": "string"}
+      }
+    },
+    "join": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "scope", "left", "right", "match", "cardinality", "measures", "query", "status"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "scope": {"enum": ["within_system", "cross_system"]},
+        "left": {"$ref": "#/$defs/side"},
+        "right": {"$ref": "#/$defs/side"},
+        "match": {
+          "enum": ["equality", "as_of"],
+          "description": "equality: left.columns[i] = right.columns[i]. as_of: equality on the columns plus the latest right.as_of_column <= left.as_of_column (e.g. FX rate lookup)"
+        },
+        "cardinality": {
+          "enum": ["one_to_one", "many_to_one", "one_to_many", "many_to_many"],
+          "description": "Left to right, from an exact grain query on the (normalised) keys"
+        },
+        "normalisation": {
+          "type": "array", "default": [],
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["side", "column", "expression"],
+            "properties": {
+              "side": {"enum": ["left", "right"]},
+              "column": {"type": "string"},
+              "expression": {"type": "string", "description": "SQL applied to the column before matching, e.g. upper(trim(PolicyNumber))"}
+            }
+          }
+        },
+        "measures": {
+          "type": "object", "additionalProperties": false,
+          "required": ["left_orphan_rate"],
+          "properties": {
+            "left_rows": {"type": "integer", "minimum": 0},
+            "right_rows": {"type": "integer", "minimum": 0},
+            "left_orphan_rows": {"type": "integer", "minimum": 0, "description": "Left rows whose key finds no right row"},
+            "left_orphan_rate": {"$ref": "#/$defs/rate", "description": "left_orphan_rows / left_rows"},
+            "max_left_rows_per_key": {"type": "integer", "minimum": 0, "description": "Fan-out on the left: 1 means the left keys are unique"},
+            "max_right_rows_per_key": {"type": "integer", "minimum": 0, "description": "1 means the right keys are unique (the join cannot multiply left rows)"},
+            "matched_keys": {"type": "integer", "minimum": 0, "description": "Distinct key values found on both sides"},
+            "right_keys": {"type": "integer", "minimum": 0, "description": "Distinct key values on the right"},
+            "right_unreferenced_keys": {"type": "integer", "minimum": 0, "description": "Distinct right keys no left row references"},
+            "right_unreferenced_rate": {"$ref": "#/$defs/rate", "description": "right_unreferenced_keys / right_keys (distinct keys, not rows)"},
+            "left_orphan_rate_before_normalisation": {"$ref": "#/$defs/rate"},
+            "exact": {"type": "boolean", "default": true}
+          }
+        },
+        "query": {"type": "string", "minLength": 1, "description": "The SQL that produced the measures (rerunnable, read-only)"},
+        "status": {
+          "enum": ["proven", "failed"],
+          "description": "The session's verdict: proven = usable as measured; failed = do not use (reason required)"
+        },
+        "reason": {"type": "string", "description": "Why a failed join fails, and what data would fix it"},
+        "resolution": {"type": "string", "description": "How the design resolves a many_to_many join (required for many_to_many)"},
+        "review": {
+          "type": "object", "additionalProperties": false, "required": ["decision"],
+          "description": "Gate 1 outcome, copied from reviews/decisions.yaml by the G1 session. Absent = not reviewed yet.",
+          "properties": {
+            "decision": {"enum": ["pending", "confirmed", "rejected"]},
+            "decision_id": {"type": "string", "description": "reviews/decisions.yaml id"},
+            "note": {"type": "string"}
+          }
+        },
+        "notes": {"type": "string"}
+      },
+      "allOf": [
+        {"if": {"properties": {"status": {"const": "failed"}}}, "then": {"required": ["reason"]}},
+        {"if": {"properties": {"cardinality": {"const": "many_to_many"}}}, "then": {"required": ["resolution"]}},
+        {"if": {"properties": {"match": {"const": "as_of"}}},
+         "then": {"properties": {"left": {"required": ["as_of_column"]}, "right": {"required": ["as_of_column"]}}}}
+      ]
+    },
+    "side": {
+      "type": "object", "additionalProperties": false, "required": ["table", "columns"],
+      "properties": {
+        "table": {"$ref": "#/$defs/fqn"},
+        "columns": {"$ref": "#/$defs/columns"},
+        "filter": {"type": "string", "description": "Fixed SQL predicate on this side, e.g. rate_type = 'ECLIPSE'"},
+        "as_of_column": {"type": "string", "description": "as_of joins only"}
+      }
+    },
+    "lineage": {
+      "type": "object", "additionalProperties": false, "required": ["from", "to", "kind"],
+      "properties": {
+        "from": {"$ref": "#/$defs/fqn"},
+        "to": {"$ref": "#/$defs/fqn"},
+        "kind": {"enum": ["staged", "derived", "published"]},
+        "via": {"type": "string", "description": "Pipeline, notebook or SQL file that builds it"}
+      }
+    }
+  }
+}

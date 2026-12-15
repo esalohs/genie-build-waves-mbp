@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "project": "marine_lr",
+  "data_caveat": "DUMMY data (crb_we_di_uat): measures are not client results",
+  "produced_by": {"session": "04", "run_id": "181874387753600", "written_at": "2026-12-11T15:13:04Z"},
+  "tables": [
+    {"id": "crb_we_di_uat.published.claim_policy", "system": "Placement store (published layer)", "layer": "source", "role": "dimension", "grain": "one row per policy", "primary_key": ["claim_policy_id"], "row_count": 219, "profile": "docs/data_profiles/claim_policy.md"},
+    {"id": "crb_we_di_uat.published.loss_claims", "system": "Placement store (published layer)", "layer": "source", "role": "dimension", "grain": "one row per claim", "primary_key": ["claim_id"], "row_count": 223, "profile": "docs/data_profiles/loss_claims.md"},
+    {"id": "crb_we_di_uat.published.loss_claims_financial_detail", "system": "Placement store (published layer)", "layer": "source", "role": "fact", "grain": "one row per claim x participation x currency", "primary_key": ["loss_claims_financial_detail_id"], "row_count": 447, "profile": "docs/data_profiles/loss_claims_financial_detail.md"},
+    {"id": "crb_we_di_uat.raw.client_party", "system": "PAS", "layer": "source", "role": "dimension", "grain": "one row per party name variant", "primary_key": ["party_id"], "row_count": 48, "profile": "docs/data_profiles/client_party.md"},
+    {"id": "crb_we_di_uat.raw.eclipse_loss", "system": "Eclipse", "layer": "source", "role": "fact", "grain": "one row per Eclipse loss movement", "primary_key": ["LossId"], "row_count": 4553, "profile": "docs/data_profiles/eclipse_loss.md"},
+    {"id": "crb_we_di_uat.raw.fx_rates", "system": "Reference data", "layer": "source", "role": "dimension", "grain": "one row per currency x rate type x day", "primary_key": ["currency_code", "rate_type", "effective_date"], "row_count": 30312, "profile": "docs/data_profiles/fx_rates.md"},
+    {"id": "crb_we_di_uat.raw.pas_policy", "system": "PAS", "layer": "source", "role": "dimension", "grain": "one row per PAS policy", "primary_key": ["policy_id"], "row_count": 219, "profile": "docs/data_profiles/pas_policy.md"},
+    {"id": "crb_we_di_uat.transform.stg__eclipse_loss", "system": "Eclipse", "layer": "source", "role": "fact", "grain": "one row per Eclipse loss movement (staged)", "primary_key": ["LossId"], "row_count": 4471, "profile": "docs/data_profiles/stg__eclipse_loss.md"}
+  ],
+  "joins": [
+    {
+      "id": "loss_claims_to_claim_policy_on_claim_policy_id",
+      "scope": "within_system",
+      "left": {"table": "crb_we_di_uat.published.loss_claims", "columns": ["claim_policy_id"]},
+      "right": {"table": "crb_we_di_uat.published.claim_policy", "columns": ["claim_policy_id"]},
+      "match": "equality",
+      "cardinality": "many_to_one",
+      "measures": {"left_rows": 223, "right_rows": 219, "left_orphan_rate": 0.0, "max_left_rows_per_key": 4, "max_right_rows_per_key": 1, "matched_keys": 209, "right_keys": 219, "right_unreferenced_keys": 10, "right_unreferenced_rate": 0.0457},
+      "query": "WITH l AS (SELECT `claim_policy_id` AS k, count(*) AS n FROM crb_we_di_uat.published.loss_claims GROUP BY `claim_policy_id`), r AS (SELECT `claim_policy_id` AS k, count(*) AS n FROM crb_we_di_uat.published.claim_policy GROUP BY `claim_policy_id`) SELECT max(l.n) AS max_left_rows_per_key, max(r.n) AS max_right_rows_per_key, count(*) AS matched_keys FROM l JOIN r ON l.k = r.k",
+      "status": "proven"
+    },
+    {
+      "id": "loss_claims_to_client_party_on_party_id",
+      "scope": "cross_system",
+      "left": {"table": "crb_we_di_uat.published.loss_claims", "columns": ["client_party_id"]},
+      "right": {"table": "crb_we_di_uat.raw.client_party", "columns": ["party_id"]},
+      "match": "equality",
+      "cardinality": "many_to_one",
+      "measures": {"left_rows": 223, "right_rows": 48, "left_orphan_rate": 0.0, "max_left_rows_per_key": 16, "max_right_rows_per_key": 1, "matched_keys": 43, "right_keys": 48, "right_unreferenced_keys": 5, "right_unreferenced_rate": 0.1042},
+      "query": "WITH l AS (SELECT `client_party_id` AS k, count(*) AS n FROM crb_we_di_uat.published.loss_claims GROUP BY `client_party_id`), r AS (SELECT `party_id` AS k, count(*) AS n FROM crb_we_di_uat.raw.client_party GROUP BY `party_id`) SELECT max(l.n) AS max_left_rows_per_key, max(r.n) AS max_right_rows_per_key, count(*) AS matched_keys FROM l JOIN r ON l.k = r.k",
+      "status": "proven"
+    },
+    {
+      "id": "claim_policy_to_pas_policy_on_policy_id",
+      "scope": "cross_system",
+      "left": {"table": "crb_we_di_uat.published.claim_policy", "columns": ["pas_policy_id"]},
+      "right": {"table": "crb_we_di_uat.raw.pas_policy", "columns": ["policy_id"]},
+      "match": "equality",
+      "cardinality": "one_to_one",
+      "measures": {"left_rows": 219, "right_rows": 219, "left_orphan_rate": 0.0, "max_left_rows_per_key": 1, "max_right_rows_per_key": 1, "matched_keys": 219, "right_keys": 219, "right_unreferenced_keys": 0, "right_unreferenced_rate": 0.0},
+      "query": "WITH l AS (SELECT `pas_policy_id` AS k, count(*) AS n FROM crb_we_di_uat.published.claim_policy GROUP BY `pas_policy_id`), r AS (SELECT `policy_id` AS k, count(*) AS n FROM crb_we_di_uat.raw.pas_policy GROUP BY `policy_id`) SELECT max(l.n) AS max_left_rows_per_key, max(r.n) AS max_right_rows_per_key, count(*) AS matched_keys FROM l JOIN r ON l.k = r.k",
+      "status": "proven"
+    },
+    {
+      "id": "eclipse_loss_to_loss_claims_on_broker_claim_number",
+      "scope": "cross_system",
+      "left": {"table": "crb_we_di_uat.raw.eclipse_loss", "columns": ["BrokerClaimNumber"]},
+      "right": {"table": "crb_we_di_uat.published.loss_claims", "columns": ["broker_claim_number"]},
+      "match": "equality",
+      "cardinality": "many_to_one",
+      "measures": {"left_rows": 4553, "right_rows": 223, "left_orphan_rate": 0.018, "max_left_rows_per_key": 40, "max_right_rows_per_key": 1, "matched_keys": 223, "right_keys": 223, "right_unreferenced_keys": 0, "right_unreferenced_rate": 0.0},
+      "query": "WITH l AS (SELECT `BrokerClaimNumber` AS k, count(*) AS n FROM crb_we_di_uat.raw.eclipse_loss GROUP BY `BrokerClaimNumber`), r AS (SELECT `broker_claim_number` AS k, count(*) AS n FROM crb_we_di_uat.published.loss_claims GROUP BY `broker_claim_number`) SELECT max(l.n) AS max_left_rows_per_key, max(r.n) AS max_right_rows_per_key, count(*) AS matched_keys FROM l JOIN r ON l.k = r.k",
+      "status": "proven"
+    },
+    {
+      "id": "eclipse_loss_to_client_party_on_global_party_id",
+      "scope": "cross_system",
+      "left": {"table": "crb_we_di_uat.raw.eclipse_loss", "columns": ["GlobalClientId"]},
+      "right": {"table": "crb_we_di_uat.raw.client_party", "columns": ["global_party_id"]},
+      "match": "equality",
+      "cardinality": "many_to_many",
+      "measures": {"left_rows": 4553, "right_rows": 48, "left_orphan_rate": 0.0, "max_left_rows_per_key": 342, "max_right_rows_per_key": 2, "matched_keys": 43, "right_keys": 47, "right_unreferenced_keys": 4, "right_unreferenced_rate": 0.0851},
+      "query": "WITH l AS (SELECT `GlobalClientId` AS k, count(*) AS n FROM crb_we_di_uat.raw.eclipse_loss GROUP BY `GlobalClientId`), r AS (SELECT `global_party_id` AS k, count(*) AS n FROM crb_we_di_uat.raw.client_party GROUP BY `global_party_id`) SELECT max(l.n) AS max_left_rows_per_key, max(r.n) AS max_right_rows_per_key, count(*) AS matched_keys FROM l JOIN r ON l.k = r.k",
+      "status": "failed",
+      "reason": "Not unique on the right (up to 2 rows per global_party_id), so the join multiplies rows.",
+      "resolution": "client_party.global_party_id is not unique (47 values over 48 rows): one global id carries two name variants. Join on loss_claims.client_party_id = party_id instead. (Build notes, docs/data_profiles/data_model_summary.md.)"
+    },
+    {
+      "id": "loss_claims_financial_detail_to_fx_rates_on_currency_code",
+      "scope": "cross_system",
+      "left": {"table": "crb_we_di_uat.published.loss_claims_financial_detail", "columns": ["currency_code"]},
+      "right": {"table": "crb_we_di_uat.raw.fx_rates", "columns": ["currency_code"]},
+      "match": "equality",
+      "cardinality": "many_to_many",
+      "measures": {"left_rows": 447, "right_rows": 30312, "left_orphan_rate": 0.0, "max_left_rows_per_key": 167, "max_right_rows_per_key": 10104, "matched_keys": 3, "right_keys": 3, "right_unreferenced_keys": 0, "right_unreferenced_rate": 0.0},
+      "query": "WITH l AS (SELECT `currency_code` AS k, count(*) AS n FROM crb_we_di_uat.published.loss_claims_financial_detail GROUP BY `currency_code`), r AS (SELECT `currency_code` AS k, count(*) AS n FROM crb_we_di_uat.raw.fx_rates GROUP BY `currency_code`) SELECT max(l.n) AS max_left_rows_per_key, max(r.n) AS max_right_rows_per_key, count(*) AS matched_keys FROM l JOIN r ON l.k = r.k",
+      "status": "proven",
+      "resolution": "Measured on currency alone, which is many_to_many. Use it only as an as-of lookup: currency_code + one rate_type (ECLIPSE default) + latest effective_date on or before the valuation date; (currency_code, rate_type, effective_date) is unique, so that lookup returns at most one row. fx_rates ends 2026-11-30, before the 2026-12-10 valuation date: an exact-date join finds no rate. (Build notes, docs/data_profiles/data_model_summary.md.)"
+    }
+  ],
+  "lineage": [{"from": "crb_we_di_uat.raw.eclipse_loss", "to": "crb_we_di_uat.transform.stg__eclipse_loss", "kind": "staged"}]
+}
