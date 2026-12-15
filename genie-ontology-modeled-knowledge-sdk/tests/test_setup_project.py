@@ -24,8 +24,9 @@ class SetupFakeWorkspace(FakeWorkspaceClient):
     """Adds grants, warehouses, Git folders, skills and Pages to the shared fake."""
 
     def __init__(self, *, privileges=None, warehouses=None, repos=None, skills=None, grants_error=False,
-                 principals=None, **kw):
+                 principals=None, legacy_repo=False, **kw):
         super().__init__(**kw)
+        self._legacy_repo = legacy_repo
         # name -> "user" | "Group" (account) | "WorkspaceGroup" | "service_principal"
         known = principals if principals is not None else {
             "readers-acct": "Group", "curators-acct": "Group", "admins": "WorkspaceGroup",
@@ -56,13 +57,22 @@ class SetupFakeWorkspace(FakeWorkspaceClient):
 
         ids = {path: i for i, path in enumerate(repo_map, 1)}
 
+        def _status(path):
+            # The shape the API returns today (checked 2026-12-15): a Git folder is a DIRECTORY with
+            # directory_info.is_git_folder; legacy_repo=True gives the older object_type REPO.
+            if path in ids:
+                if outer._legacy_repo:
+                    return {"object_type": "REPO", "path": path, "object_id": ids[path]}
+                return {"object_type": "DIRECTORY", "path": path, "object_id": ids[path],
+                        "directory_info": {"is_git_folder": True}}
+            if any(r.startswith(path + "/") or path.startswith(r + "/") for r in repo_map):
+                return {"object_type": "DIRECTORY", "path": path, "object_id": 0,
+                        "directory_info": {"is_git_folder": False}}
+            raise FakeNotFound(path)
+
         class _Workspace:
             def get_status(self, path):
-                if path in ids:
-                    return SimpleNamespace(object_type="REPO", object_id=ids[path])
-                if any(r.startswith(path + "/") or path.startswith(r + "/") for r in repo_map):
-                    return SimpleNamespace(object_type="DIRECTORY", object_id=0)
-                raise FakeNotFound(path)
+                return SimpleNamespace(**{k: v for k, v in _status(path).items() if k != "directory_info"})
 
         class _Repos:
             def get(self, rid):
@@ -76,6 +86,8 @@ class SetupFakeWorkspace(FakeWorkspaceClient):
 
         class _Api:
             def do(self, method, path, query=None):
+                if path == "/api/2.0/workspace/get-status":
+                    return _status(query["path"])
                 if 'domains/missing' in str(query):
                     raise FakeNotFound("domain not found")
                 return {"pages": []}
@@ -430,6 +442,18 @@ def test_check_prereqs_reports_actions(tmp_path):
     assert "CREATE SCHEMA" in checks["catalog"].detail
     assert "'main'" in checks["git_folder"].detail
     assert "ontology_mv_synthesis" in checks["skills"].detail
+
+
+def test_git_folder_found_in_both_api_shapes(tmp_path):
+    """Friction item 9: today a Git folder is DIRECTORY + directory_info.is_git_folder (the typed SDK
+    result drops directory_info); older workspaces said REPO. Both pass; the project dir need not exist yet."""
+    inputs = _project(tmp_path, project_dir="/Workspace/Users/jane.doe@example.com/repo/not/created/yet")
+    for legacy in (False, True):
+        check = _by_name(sp.check_prereqs(_ws(legacy_repo=legacy), inputs))["git_folder"]
+        assert check.status == sp.PASS, (legacy, check.detail)
+        assert check.detail == "Git folder /Users/jane.doe@example.com/repo on 'jd-genie-feature'"
+    assert sp._is_git_folder({"object_type": "DIRECTORY", "directory_info": {"is_git_folder": False}}) is False
+    assert sp._is_git_folder({"object_type": "DIRECTORY"}) is False
 
 
 def test_check_prereqs_not_git_and_vendor_and_no_domain(tmp_path):

@@ -563,6 +563,15 @@ def _check_warehouse(ws: Any, warehouse_id: str) -> Check:
     return Check("warehouse", PASS, f"warehouse '{getattr(wh, 'name', warehouse_id)}' ({state})")
 
 
+def _is_git_folder(status: dict[str, Any]) -> bool:
+    """Git folders report ``object_type: DIRECTORY`` with ``directory_info.is_git_folder: true``;
+    older workspaces report ``object_type: REPO``. The typed SDK result drops ``directory_info``
+    (databricks-sdk 0.122), so this reads the raw response (friction item 9)."""
+    if str(status.get("object_type", "")).upper() == "REPO":
+        return True
+    return bool((status.get("directory_info") or {}).get("is_git_folder"))
+
+
 def _git_folder(ws: Any, path: str) -> tuple[str, str] | None:
     """``(git folder path, branch)`` of the Git folder holding ``path``, or ``None``."""
     p = Path(path.removeprefix("/Workspace") if path.startswith("/Workspace/") else path)
@@ -570,11 +579,11 @@ def _git_folder(ws: Any, path: str) -> tuple[str, str] | None:
         if str(cand) in ("/", "."):
             break
         try:
-            st = ws.workspace.get_status(str(cand))
+            st = ws.api_client.do("GET", "/api/2.0/workspace/get-status", query={"path": str(cand)})
         except Exception:  # noqa: BLE001 - path does not exist yet: try its parent
             continue
-        if _text(getattr(st, "object_type", "")).upper() == "REPO":
-            repo = ws.repos.get(int(st.object_id))
+        if _is_git_folder(st or {}):
+            repo = ws.repos.get(int(st["object_id"]))
             return str(cand), _text(getattr(repo, "branch", ""))
     return None
 

@@ -62,9 +62,10 @@ def _cli_runner(command: Sequence[str], cwd: Path) -> str:
     return proc.stdout
 
 
-def summary_command(target: str, extra_args: Sequence[str] = ()) -> list[str]:
+def summary_command(target: str, extra_args: Sequence[str] = (), profile: str | None = None) -> list[str]:
     """The CLI command ``resolve_target`` runs in the bundle folder."""
-    return ["databricks", "bundle", "summary", "-o", "json", "--target", target, *extra_args]
+    return ["databricks", "bundle", "summary", "-o", "json", "--target", target,
+            *(["--profile", profile] if profile else []), *extra_args]
 
 
 def _text(value: Any, what: str) -> str:
@@ -121,16 +122,18 @@ def resolve_target(
     schema_key: str = SCHEMA_KEY,
     extra_args: Sequence[str] = (),
     now: datetime | None = None,
+    profile: str | None = None,
 ) -> dict[str, Any]:
     """Run ``databricks bundle summary -o json --target <target>`` in ``bundle_dir`` and resolve the target.
 
-    ``extra_args`` are appended to the command (for example ``["--var", "consumer_group=g"]``).
+    ``extra_args`` are appended to the command (for example ``["--var", "consumer_group=g"]``);
+    ``profile`` is passed as ``--profile``.
     ``RuntimeError`` if the CLI fails, ``ValueError`` if its output is not usable.
     """
     bundle = Path(bundle_dir)
     if not (bundle / "databricks.yml").is_file():
         raise ValueError(f"'{bundle}' is not a bundle folder (no databricks.yml)")
-    out = (runner or _cli_runner)(summary_command(target, extra_args), bundle)
+    out = (runner or _cli_runner)(summary_command(target, extra_args, profile), bundle)
     try:
         summary = json.loads(out)
     except json.JSONDecodeError as exc:
@@ -161,13 +164,15 @@ def main(argv: list[str] | None = None, *, runner: Runner | None = None) -> int:
     res.add_argument("--out", default=None, help="resolved_target.json path (default: print only)")
     res.add_argument("--schema-key", default=SCHEMA_KEY)
     res.add_argument("--var", action="append", default=[], help="name=value, passed to bundle summary")
+    res.add_argument("--profile", default=None, help="Databricks CLI profile, passed to bundle summary")
     args = parser.parse_args(argv)
 
     extra: list[str] = []
     for v in args.var:
         extra += ["--var", v]
     try:
-        data = resolve_target(args.bundle, args.target, runner=runner, schema_key=args.schema_key, extra_args=extra)
+        data = resolve_target(args.bundle, args.target, runner=runner, schema_key=args.schema_key, extra_args=extra,
+                              profile=args.profile)
         if args.out:
             write_resolved_target(args.out, data)
     except (ValueError, RuntimeError, OSError) as e:

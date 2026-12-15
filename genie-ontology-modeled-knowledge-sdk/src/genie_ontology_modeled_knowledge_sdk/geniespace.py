@@ -794,14 +794,16 @@ def check_identifiers(
     return problems
 
 
-def _check_rendered(rendered: Sequence[tuple[Path, str]], params: Mapping[str, str], ws: Any) -> tuple[int, list[str]]:
+def _check_rendered(
+    rendered: Sequence[tuple[Path, str]], params: Mapping[str, str], ws: Any, profile: str | None = None
+) -> tuple[int, list[str]]:
     warehouse_id = params.get("warehouse_id")
     if not warehouse_id:
         raise ValueError("--check needs a warehouse_id (in --params or --warehouse-id)")
     if ws is None:
         from databricks.sdk import WorkspaceClient
 
-        ws = WorkspaceClient()
+        ws = WorkspaceClient(profile=profile) if profile else WorkspaceClient()
     idents = sorted({i for _, text in rendered for i in space_identifiers(json.loads(text))})
     catalog, schema = params.get("target_catalog"), params.get("target_schema")
     target = (catalog, schema) if catalog and schema else None
@@ -833,6 +835,7 @@ def main(argv: Sequence[str] | None = None, *, ws: Any = None) -> int:
         action="store_true",
         help="resolve the target schema and every identifier through information_schema; fail if any is missing",
     )
+    render.add_argument("--profile", default=None, help="Databricks CLI profile for --check")
     args = parser.parse_args(argv)
 
     try:
@@ -853,7 +856,7 @@ def main(argv: Sequence[str] | None = None, *, ws: Any = None) -> int:
             raise ValueError("give --params <json file> or --catalog / --schema / --warehouse-id")
         rendered = render_texts(args.src_dir, params)
         if args.check:
-            count, problems = _check_rendered(rendered, params, ws)
+            count, problems = _check_rendered(rendered, params, ws, args.profile)
             if problems:
                 print("error: --check found missing objects:\n  " + "\n  ".join(problems), file=sys.stderr)
                 return 1

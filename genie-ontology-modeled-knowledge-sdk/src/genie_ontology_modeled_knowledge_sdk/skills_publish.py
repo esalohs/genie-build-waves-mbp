@@ -331,6 +331,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--schema", required=True)
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--check-only", action="store_true", help="only run the limit checks (no workspace calls)")
+    p.add_argument("--profile", default=None, help="Databricks CLI profile")
     a = p.parse_args(argv)
     mapping = load_mapping(a.mapping, a.catalog, a.schema)
     errors = [e for t in mapping for e in skill_limit_errors(Path(a.skills_dir) / t.folder)]
@@ -339,7 +340,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if errors else 0
     from databricks.sdk import WorkspaceClient
 
-    ws = WorkspaceClient()
+    ws = WorkspaceClient(profile=a.profile) if a.profile else WorkspaceClient()
     report = check_schema(ws, a.catalog, a.schema)
     if not report["exists"]:
         print(json.dumps(report, indent=2))
