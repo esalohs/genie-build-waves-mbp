@@ -844,6 +844,9 @@ def _parser() -> argparse.ArgumentParser:
                    help="joins.json file (repeatable; default: the project's " + ", ".join(ERD_DEFAULT_JOINS) + ")")
     e.add_argument("--out-dir", default=None, help="default: <project-dir>/docs/erd")
     e.add_argument("--weak-orphan-rate", type=float, default=None, help="flag joins above this left orphan rate (default 0.05)")
+    e.add_argument("--decisions", default=None,
+                   help=f"decisions ledger for Gate 1 outcomes (default: <project-dir>/{ERD_DEFAULT_DECISIONS} if it exists)")
+    e.add_argument("--no-decisions", action="store_true", help="draw without Gate 1 outcomes")
     k = sub.add_parser("install-skills", help="install the SDK skills as Genie Code user skills")
     k.add_argument("--user", default=None, help="user name or service principal application id (default: you)")
     k.add_argument("--job-id", type=int, default=None, help="install for this build job's run-as identity")
@@ -874,6 +877,7 @@ def _parser() -> argparse.ArgumentParser:
     return p
 
 
+ERD_DEFAULT_DECISIONS = "reviews/decisions.yaml"
 ERD_DEFAULT_JOINS = ("docs/data_profiles/joins.json", "docs/joins/joins.json")
 
 
@@ -886,12 +890,25 @@ def _erd(args: argparse.Namespace) -> int:
         print(f"error: no joins.json under {project_dir} (looked for {', '.join(ERD_DEFAULT_JOINS)})", file=sys.stderr)
         return 1
     weak = erd.WEAK_ORPHAN_RATE if args.weak_orphan_rate is None else args.weak_orphan_rate
+    ledger = None
+    if not args.no_decisions:
+        ledger = Path(args.decisions) if args.decisions else project_dir / ERD_DEFAULT_DECISIONS
+        if not args.decisions and not ledger.is_file():
+            ledger = None  # no review yet: draw without outcomes
     try:
-        res = erd.write(paths, Path(args.out_dir) if args.out_dir else project_dir / "docs" / "erd", weak=weak)
-    except (ValueError, OSError) as exc:
+        res = erd.write(paths, Path(args.out_dir) if args.out_dir else project_dir / "docs" / "erd", weak=weak,
+                        decisions=ledger, root=project_dir)
+    except (ValueError, OSError, yaml.YAMLError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    print(f"wrote {res['html']} and {res['markdown']} ({res['tables']} tables, {res['joins']} joins)")
+    rv = res["review"]
+    for n in rv.get("notes", []):
+        print(f"warning: {n}", file=sys.stderr)
+    if rv.get("unknown"):
+        print(f"warning: reviewed join ids not in joins.json: {', '.join(rv['unknown'])}", file=sys.stderr)
+    done = (f"; Gate 1 round {rv.get('round', '?')}: {rv['confirmed']} confirmed, {rv['rejected']} rejected" if rv
+            else "; no Gate 1 outcomes" + (f" in {ledger}" if ledger else ""))
+    print(f"wrote {res['html']} and {res['markdown']} ({res['tables']} tables, {res['joins']} joins{done})")
     return 0
 
 

@@ -106,10 +106,14 @@
         "resolution": {"type": "string", "description": "How the design resolves a many_to_many join (required for many_to_many)"},
         "review": {
           "type": "object", "additionalProperties": false, "required": ["decision"],
-          "description": "Gate 1 outcome, copied from reviews/decisions.yaml by the G1 session. Absent = not reviewed yet.",
+          "description": "Gate 1 outcome. Sessions do not write it: the ERD renderer adds it from reviews/decisions.yaml when it draws (erd.apply_reviews). Absent = not reviewed yet.",
           "properties": {
             "decision": {"enum": ["pending", "confirmed", "rejected"]},
             "decision_id": {"type": "string", "description": "reviews/decisions.yaml id"},
+            "answered_by": {"type": "string"},
+            "answered_on": {"type": "string"},
+            "round": {"type": "integer", "minimum": 1},
+            "file": {"type": "string", "description": "the round's questions.yaml"},
             "note": {"type": "string"}
           }
         },

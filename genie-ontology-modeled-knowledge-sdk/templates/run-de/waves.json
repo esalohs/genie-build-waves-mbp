@@ -191,7 +191,7 @@
       "gate": [
         "All session status files have status pass",
         "reviews/decisions.yaml has an entry for every answered question in the latest reviews/gate3-acceptance round",
-        "docs/BUILD_SUMMARY.md links every deployed asset (pipeline, transform and published tables, metric views, Pages, Genie Agent) and every review round", "docs/erd/erd.html and docs/erd/erd.md exist, written by genie_ontology_modeled_knowledge_sdk.erd.write from the joins.json files, and docs/BUILD_SUMMARY.md has an Entity-relationship diagram section linking erd/erd.html"
+        "docs/BUILD_SUMMARY.md links every deployed asset (pipeline, transform and published tables, metric views, Pages, Genie Agent) and every review round", "docs/erd/erd.html and docs/erd/erd.md exist, written by genie_ontology_modeled_knowledge_sdk.erd.write from the joins.json files with reviews/decisions.yaml (erd.html shows the Gate 1 review round), and docs/BUILD_SUMMARY.md has an Entity-relationship diagram section linking erd/erd.html"
       ],
       "sessions": [
         {"session_id": "G3", "title": "Record Gate 3 answers and write the build summary", "plan_file": "plans/G_record_gate.md", "mode": "edit",

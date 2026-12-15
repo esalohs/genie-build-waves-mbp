@@ -16,7 +16,8 @@ Design the transform and published tables for `{{project_name}}` and write the G
    * one section per **published** table: grain, keys, measures, dimensions, which transform tables feed it;
    * for each authoritative control: the rule that reproduces it, the totals your test query got against the control's totals, and whether that is within tolerance.
 2. Generate the diagram of the measured joins into the round folder, in Python:
-   `genie_ontology_modeled_knowledge_sdk.erd.write(["docs/data_profiles/joins.json", "docs/joins/joins.json"], "reviews/gate1-design/round-<n>")`.
+   `genie_ontology_modeled_knowledge_sdk.erd.write(["docs/data_profiles/joins.json", "docs/joins/joins.json"], "reviews/gate1-design/round-<n>", decisions="reviews/decisions.yaml", root=".")`
+   (leave out `decisions` and `root` when `reviews/decisions.yaml` does not exist yet). Joins already confirmed or rejected at an earlier Gate 1 are drawn that way; the rest show as not reviewed.
    It writes `erd.html` (interactive, self-contained) and `erd.md` (Mermaid). It refuses files that fail the checks: report that as blocked, naming the file and problem, and do not edit sessions 04 or 22's files. Do not draw a diagram by hand.
 3. Write `reviews/gate1-design/round-<n>/README.md`: what was found, with one anchored section per question (the evidence, numbers and queries). Put the content of `erd.md` in a section `## Joins` (anchor `joins`) and link `erd.html` there for the measures and SQL behind each edge.
 4. Write `reviews/gate1-design/round-<n>/questions.yaml`:

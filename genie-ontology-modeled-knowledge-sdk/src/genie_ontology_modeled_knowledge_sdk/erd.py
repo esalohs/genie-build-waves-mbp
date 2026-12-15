@@ -11,11 +11,16 @@ recorded in joins.json: nothing is drawn by hand. See docs/design/joins-format.m
 
 from __future__ import annotations
 
+import copy
 import html
 import json
 import re
+from importlib import resources
 from pathlib import Path
 from typing import Any, Iterable
+
+import jsonschema
+import yaml
 
 from . import joins as J
 
@@ -67,17 +72,68 @@ def load_model(paths: Iterable[str | Path]) -> dict[str, Any]:
     return model
 
 
+REVIEW_QUESTION = "cross_system_joins"  # the Gate 1 confirm_list session 23 writes (one item per cross-system join)
+
+
+def _ledger_problems(doc: Any) -> list[str]:
+    schema = json.loads(resources.files(__package__).joinpath("schemas/decisions.schema.json").read_text(encoding="utf-8"))
+    v = jsonschema.Draft202012Validator(schema)
+    return [f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message}" for e in v.iter_errors(doc)]
+
+
+def apply_reviews(model: dict[str, Any], decisions: dict[str, Any], *, root: str | Path | None = None
+                  ) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Mark joins confirmed or rejected from ``reviews/decisions.yaml``; the joins files are not changed.
+
+    The latest ``cross_system_joins`` decision lists the included join ids (confirmed). The round's
+    ``questions.yaml`` (``source.file``, relative to ``root``) gives the excluded ones (rejected); without
+    it only confirmations are shown. Joins not in the round are left as they are. Returns the new model and
+    a summary (``round``, ``answered_by``, ``answered_on``, counts, ``unknown`` ids, ``notes``).
+    """
+    decisions = json.loads(json.dumps(decisions, default=str))  # unquoted YAML dates -> "2026-12-16"
+    found = _ledger_problems(decisions)
+    if found:
+        raise ValueError("reviews/decisions.yaml:\n  " + "\n  ".join(found))
+    entries = [d for d in decisions["decisions"] if d["id"] == REVIEW_QUESTION]
+    if not entries:
+        return model, {}
+    latest = entries[-1]  # the ledger is append-only: a later round's answer comes later
+    if not isinstance(latest["answer"], list):
+        raise ValueError(f"reviews/decisions.yaml: {REVIEW_QUESTION} answer must be the list of included join ids")
+    src = latest["source"]
+    included, excluded, notes = set(latest["answer"]), set(), []
+    sheet = Path(root or ".") / src["file"] if src.get("file") else None
+    if sheet is not None and sheet.is_file():
+        for q in (yaml.safe_load(sheet.read_text(encoding="utf-8")) or {}).get("questions") or []:
+            if q.get("id") == REVIEW_QUESTION:
+                excluded = {i["value"] for i in q.get("items") or [] if i.get("answer") == "exclude"}
+    else:
+        notes.append(f"{src.get('file') or 'the round answer sheet'} not found: rejected joins are not marked")
+    out = copy.deepcopy(model)
+    ids = {j["id"] for j in out["joins"]}
+    base = {k: latest[k] for k in ("answered_by", "answered_on") if latest.get(k)}
+    base.update({k: src[k] for k in ("round", "file") if src.get(k) is not None})
+    for j in out["joins"]:
+        if j["id"] in included or j["id"] in excluded:
+            j["review"] = {"decision": "confirmed" if j["id"] in included else "rejected",
+                           "decision_id": REVIEW_QUESTION, **base}
+    summary = {**base, "confirmed": len(included & ids), "rejected": len(excluded & ids),
+               "unknown": sorted((included | excluded) - ids), "notes": notes}
+    out["reviewed"] = summary
+    return out, summary
+
+
 def _sides(cardinality: str) -> tuple[str, str]:
     left, right = cardinality.split("_to_")
     return left, right
 
 
 def edge_kind(j: dict[str, Any], weak: float = WEAK_ORPHAN_RATE) -> str:
-    """failed > rejected > many_to_many > weak > ok (the first that applies)."""
-    if j["status"] == "failed":
-        return "failed"
+    """rejected > failed > many_to_many > weak > ok (the first that applies)."""
     if j.get("review", {}).get("decision") == "rejected":
         return "rejected"
+    if j["status"] == "failed":
+        return "failed"
     if j["cardinality"] == "many_to_many":
         return "many_to_many"
     if j["measures"]["left_orphan_rate"] > weak:
@@ -289,7 +345,7 @@ function showTable(id){const t=D.tables[id];panel.replaceChildren();panel.append
  focus(new Set([id].concat(js.map(j=>j.left.table===id?j.right.table:j.left.table))),new Set(js.map(j=>j.id)));}
 function showJoin(id){const j=D.joins[id],m=j.measures;panel.replaceChildren();panel.appendChild(el('h2',id));panel.appendChild(el('span',D.kinds[id].replace(/_/g,' '),'pill '+D.kinds[id]));
  const keys=j.left.columns.map((c,i)=>c+' = '+j.right.columns[i]).join(', ');
- panel.appendChild(kv([['Left',link(j.left.table,()=>select('t',j.left.table))],['Right',link(j.right.table,()=>select('t',j.right.table))],['Keys',keys],['Left filter',j.left.filter],['Right filter',j.right.filter],['Match',j.match+(j.match==='as_of'?' ('+j.left.as_of_column+' >= '+j.right.as_of_column+')':'')],['Cardinality',j.cardinality.replace(/_/g,' ')],['Scope',j.scope.replace(/_/g,' ')],['Status',j.status],['Gate 1 review',j.review?j.review.decision+(j.review.decision_id?' ('+j.review.decision_id+')':''):'not reviewed']]));
+ panel.appendChild(kv([['Left',link(j.left.table,()=>select('t',j.left.table))],['Right',link(j.right.table,()=>select('t',j.right.table))],['Keys',keys],['Left filter',j.left.filter],['Right filter',j.right.filter],['Match',j.match+(j.match==='as_of'?' ('+j.left.as_of_column+' >= '+j.right.as_of_column+')':'')],['Cardinality',j.cardinality.replace(/_/g,' ')],['Scope',j.scope.replace(/_/g,' ')],['Status',j.status],['Gate 1 review',rv(j.review)]]));
  if(j.reason){panel.appendChild(el('h3','Why it fails'));panel.appendChild(el('p',j.reason));}
  if(j.resolution){panel.appendChild(el('h3','Resolution'));panel.appendChild(el('p',j.resolution));}
  panel.appendChild(el('h3','Measures'+(m.exact===false?' (sampled)':'')));
@@ -306,7 +362,9 @@ function tipJoin(id){const j=D.joins[id],m=j.measures,lt=j.left.table.split('.')
   tip.replaceChildren();tip.appendChild(el('div',j.left.columns.map((c,i)=>lt+'.'+c+' = '+rt+'.'+j.right.columns[i]).join(' AND '),'jt'));
   if(j.match==='as_of')tip.appendChild(el('div','as of: '+lt+'.'+j.left.as_of_column+' >= '+rt+'.'+j.right.as_of_column,'jt'));
   const k=D.kinds[id],bits=[j.cardinality.replace(/_/g,' '),pct(m.left_orphan_rate)+' orphans'];if(k==='weak'||k==='rejected')bits.push(k);
-  tip.appendChild(el('div',bits.join(' \u00b7 '),'tm'));if(j.status==='failed')tip.appendChild(el('div','failed: '+(j.reason||''),'tm'));tip.appendChild(el('div',id,'ti'));tip.hidden=false;}
+  tip.appendChild(el('div',bits.join(' \u00b7 '),'tm'));if(j.status==='failed')tip.appendChild(el('div','failed: '+(j.reason||''),'tm'));
+  if(j.review)tip.appendChild(el('div','Gate 1: '+rv(j.review),'tm'));tip.appendChild(el('div',id,'ti'));tip.hidden=false;}
+function rv(r){if(!r)return 'not reviewed';return r.decision+(r.answered_by?' by '+r.answered_by:'')+(r.answered_on?' on '+r.answered_on:'')+(r.round?' (round '+r.round+')':(r.decision_id?' ('+r.decision_id+')':''));}
 function tipAt(x,y){const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=Math.max(4,Math.min(x+14,window.innerWidth-w-4))+'px';tip.style.top=Math.max(4,(y+16+h>window.innerHeight?y-h-12:y+16))+'px';}
 function tipHide(){tip.hidden=true;}
 document.querySelectorAll('.edge.join').forEach(n=>{
@@ -352,12 +410,17 @@ def render_html(model: dict[str, Any], *, weak: float = WEAK_ORPHAN_RATE, title:
               f'{kinds.count("weak")} with more than {weak:.0%} orphans')
     sources = "; ".join(f'session {p["session"]}' + (f', run {p["run_id"]}' if p.get("run_id") else "") + f', {p["written_at"]}'
                         for p in model["produced_by"])
+    rv = model.get("reviewed") or {}
+    reviewed = (f'<br>Gate 1 review round {rv.get("round", "?")}: {rv["confirmed"]} joins confirmed, {rv["rejected"]} rejected'
+                + (f' by {_e(rv["answered_by"])}' if rv.get("answered_by") else "")
+                + (f' on {_e(rv["answered_on"])}' if rv.get("answered_on") else "") + " (reviews/decisions.yaml)."
+                if rv else "<br>Not reviewed at Gate 1 yet.")
     return (
         "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
         f"<title>{_e(title)}</title><style>{CSS}</style></head><body>"
         f"<header><h1>{_e(title)}</h1><div class=\"meta\">{_e(counts)}<br>Generated from joins.json ({_e(sources)}). "
-        "Every edge is a measured join; nothing is drawn by hand.</div>"
+        f"Every edge is a measured join; nothing is drawn by hand.{reviewed}</div>"
         "</header>"
         "<div class=\"bar\"><input id=\"q\" type=\"search\" placeholder=\"Find a table\" aria-label=\"Find a table\">"
         "<span><button id=\"zin\" title=\"Zoom in\">+</button> <button id=\"zout\" title=\"Zoom out\">\u2212</button> <button id=\"fit\">Fit</button></span>"
@@ -428,12 +491,22 @@ def render_markdown(model: dict[str, Any], *, weak: float = WEAK_ORPHAN_RATE, ht
     return "\n".join(head) + "```mermaid\n" + render_mermaid(model, weak=weak) + "```\n"
 
 
-def write(paths: Iterable[str | Path], out_dir: str | Path, *, weak: float = WEAK_ORPHAN_RATE) -> dict[str, Any]:
-    """Write ``erd.html`` and ``erd.md`` into ``out_dir`` (default in a project: docs/erd/)."""
+def write(paths: Iterable[str | Path], out_dir: str | Path, *, weak: float = WEAK_ORPHAN_RATE,
+          decisions: str | Path | None = None, root: str | Path | None = None) -> dict[str, Any]:
+    """Write ``erd.html`` and ``erd.md`` into ``out_dir`` (default in a project: docs/erd/).
+
+    ``decisions``: ``reviews/decisions.yaml`` to show Gate 1 outcomes (``apply_reviews``); ``root`` is the
+    project folder its ``source.file`` paths are relative to (default: two levels above the ledger).
+    """
     model = load_model(paths)
+    review: dict[str, Any] = {}
+    if decisions is not None:
+        ledger = Path(decisions)
+        model, review = apply_reviews(model, yaml.safe_load(ledger.read_text(encoding="utf-8")) or {},
+                                      root=root if root is not None else ledger.resolve().parent.parent)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "erd.html").write_text(render_html(model, weak=weak), encoding="utf-8")
     (out / "erd.md").write_text(render_markdown(model, weak=weak), encoding="utf-8")
     return {"html": str(out / "erd.html"), "markdown": str(out / "erd.md"),
-            "tables": len(model["tables"]), "joins": len(model["joins"])}
+            "tables": len(model["tables"]), "joins": len(model["joins"]), "review": review}

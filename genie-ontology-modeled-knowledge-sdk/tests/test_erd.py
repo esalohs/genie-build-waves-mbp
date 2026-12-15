@@ -188,7 +188,7 @@ def test_cli_writes_both_files_from_project_defaults(tmp_path, doc, capsys):
     assert cli.main(["erd", "--project-dir", str(tmp_path)]) == 0
     assert (tmp_path / "docs/erd/erd.html").read_text().startswith("<!doctype html>")
     assert "erDiagram" in (tmp_path / "docs/erd/erd.md").read_text()
-    assert f"({len(doc['tables'])} tables, {len(doc['joins'])} joins)" in capsys.readouterr().out
+    assert f"({len(doc['tables'])} tables, {len(doc['joins'])} joins; no Gate 1 outcomes)" in capsys.readouterr().out
 
 
 def test_cli_refuses_missing_or_invalid(tmp_path, doc, capsys):
