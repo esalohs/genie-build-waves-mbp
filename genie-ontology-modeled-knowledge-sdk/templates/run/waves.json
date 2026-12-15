@@ -56,7 +56,7 @@
         "docs/research/ has 01-04 research docs plus 05_domain_subdomain_proposal.md, each with at least one URL",
         "docs/semantics/ has at least one glossary term file and genie_ontology_modeled_knowledge_sdk.pages.parse_glossary('docs/semantics') parses all of them without error",
         "docs/context/00_source_inventory.md exists (it may state 'no supplemental inputs provided')",
-        "docs/data_profiles/ has one profile per table listed in docs/inputs_report.md plus data_model_summary.md, whose join table has a verified_cardinality for every row"
+        "docs/data_profiles/ has one profile per table listed in docs/inputs_report.md plus data_model_summary.md, whose join table has a verified_cardinality for every row", "docs/data_profiles/joins.json exists, genie_ontology_modeled_knowledge_sdk.joins.load('docs/data_profiles/joins.json') returns without error, and it has the same joins as data_model_summary.md"
       ],
       "sessions": [
         {

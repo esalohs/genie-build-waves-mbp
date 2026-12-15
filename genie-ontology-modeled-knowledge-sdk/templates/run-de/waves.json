@@ -75,7 +75,7 @@
       "gate": [
         "All session status files have status pass",
         "docs/data_profiles/ has one profile per included table in docs/scope/proposed_scope.md plus data_model_summary.md, whose join table has a verified_cardinality for every row",
-        "docs/joins/join_proofs.md has, for every candidate join between source systems, the keys, cardinality, match and orphan rates and the SQL that produced them"
+        "docs/joins/join_proofs.md has, for every candidate join between source systems, the keys, cardinality, match and orphan rates and the SQL that produced them", "docs/data_profiles/joins.json and docs/joins/joins.json exist and genie_ontology_modeled_knowledge_sdk.joins.load returns without error for each; they have the same joins as data_model_summary.md and join_proofs.md"
       ],
       "sessions": [
         {"session_id": "04", "title": "Deep EDA", "plan_file": "plans/04_deep_eda.md", "mode": "edit", "allow_execute": true,
@@ -91,7 +91,7 @@
       "gate": [
         "All session status files have status pass",
         "docs/design/pipeline_design.md proposes the transform tables (cleaning, dedup and matching rules, data quality expectations, quarantine) and the published tables (grain, keys, measures), and for each authoritative control which rule reproduces it within tolerance",
-        "reviews/gate1-design/round-<n>/questions.yaml validates against review_questions.schema.json with every answer null, includes the table scope as a confirm_list, and every evidence anchor exists in the round's README.md"
+        "reviews/gate1-design/round-<n>/questions.yaml validates against review_questions.schema.json with every answer null, includes the table scope as a confirm_list, and every evidence anchor exists in the round's README.md", "reviews/gate1-design/round-<n>/ has erd.html and erd.md written by genie_ontology_modeled_knowledge_sdk.erd.write from both joins.json files, and questions.yaml has a confirm_list cross_system_joins with one item per cross_system join in docs/joins/joins.json"
       ],
       "sessions": [
         {"session_id": "23", "title": "Design and Gate 1 review package", "plan_file": "plans/23_design_package.md", "mode": "edit", "allow_execute": true,
@@ -191,12 +191,12 @@
       "gate": [
         "All session status files have status pass",
         "reviews/decisions.yaml has an entry for every answered question in the latest reviews/gate3-acceptance round",
-        "docs/BUILD_SUMMARY.md links every deployed asset (pipeline, transform and published tables, metric views, Pages, Genie Agent) and every review round"
+        "docs/BUILD_SUMMARY.md links every deployed asset (pipeline, transform and published tables, metric views, Pages, Genie Agent) and every review round", "docs/erd/erd.html and docs/erd/erd.md exist, written by genie_ontology_modeled_knowledge_sdk.erd.write from the joins.json files, and docs/BUILD_SUMMARY.md has an Entity-relationship diagram section linking erd/erd.html"
       ],
       "sessions": [
         {"session_id": "G3", "title": "Record Gate 3 answers and write the build summary", "plan_file": "plans/G_record_gate.md", "mode": "edit",
-         "scope": "Plan G for reviews/gate3-acceptance, then write docs/BUILD_SUMMARY.md (friction item 17). No Git commands.",
-         "owned_paths": ["reviews/decisions.yaml", "docs/BUILD_SUMMARY.md"], "depends_on": ["27"]}
+         "scope": "Plan G for reviews/gate3-acceptance, then generate docs/erd/ with genie_ontology_modeled_knowledge_sdk.erd.write and write docs/BUILD_SUMMARY.md with its diagram section (friction item 17). No Git commands.",
+         "owned_paths": ["reviews/decisions.yaml", "docs/BUILD_SUMMARY.md", "docs/erd/**"], "depends_on": ["27"]}
       ]
     }
   ]
