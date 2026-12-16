@@ -593,12 +593,36 @@ def latest_run(ws: Any, job_id: int) -> Any | None:
     return ws.jobs.get_run(runs[0].run_id) if runs else None
 
 
+def _gate_check_false(task: Any) -> bool:
+    """A wave's ``w<id>_gate_check`` condition task that evaluated false: the gate did not pass.
+
+    This is how a real gate stop (a blocked session, or an integrate that could not push) looks: the
+    condition task itself ends SUCCESS with outcome ``false`` and every later task is EXCLUDED, so no task
+    of the wave has a failed result (first live run, marine-lr-v2, 2026-12-16).
+    """
+    cond = getattr(task, "condition_task", None)
+    return str(getattr(task, "task_key", "")).endswith("_gate_check") and str(getattr(cond, "outcome", "")).lower() == "false"
+
+
+def verdict_error(ws: Any, run: Any) -> str:
+    """First line of the failed ``build_verdict`` task's error (it names the wave and why), else ""."""
+    for t in getattr(run, "tasks", None) or []:
+        if t.task_key == VERDICT_TASK and _val(getattr(t.state, "result_state", "")) == "FAILED" and getattr(t, "run_id", None):
+            try:
+                err = getattr(ws.jobs.get_run_output(t.run_id), "error", "") or ""
+            except Exception:  # noqa: BLE001 - best effort; the run URL has the full output
+                return ""
+            lines = [ln.strip() for ln in err.splitlines() if ln.strip() and not ln.strip().startswith("[Trace ID")]
+            return " ".join(lines[:3])
+    return ""
+
+
 def stopped_wave(run: Any, waves: list[str]) -> str | None:
-    """First wave (manifest order) with a task that did not succeed or was not skipped by its own condition."""
+    """First wave (manifest order) with a task that failed, or whose gate check evaluated false."""
     bad = set()
     for t in getattr(run, "tasks", None) or []:
         result = _val(getattr(getattr(t, "state", None), "result_state", ""))
-        if result in ("FAILED", "TIMEDOUT", "CANCELED", "INTERNAL_ERROR", "MAXIMUM_CONCURRENT_RUNS_REACHED"):
+        if result in ("FAILED", "TIMEDOUT", "CANCELED", "INTERNAL_ERROR", "MAXIMUM_CONCURRENT_RUNS_REACHED") or _gate_check_false(t):
             w = wave_of(t.task_key, waves)
             if w:
                 bad.add(w)
@@ -623,12 +647,19 @@ def run_status(ws: Any, job_id: int, manifest: dict[str, Any], project_dir: str 
         return out
     wave = stopped_wave(run, wave_ids(manifest))
     if wave is None:
+        result = _val(getattr(run.state, "result_state", ""))
+        if result and result != "SUCCESS":
+            why = verdict_error(ws, run) or str(getattr(run.state, "state_message", "") or "")
+            out.update(state="failed", message=f"run ended {result} outside a wave" + (f": {why}" if why else ""))
+            return out
         out.update(state="finished", message="finished: no wave failed")
         return out
     out["wave"] = wave
     gate = gate_of_wave(manifest, wave)
     if gate is None:
-        out.update(state="failed", message=f"wave {wave} failed: fix it, then `{PROG} continue --from-wave {wave}`")
+        why = verdict_error(ws, run)
+        out.update(state="failed", detail=why,
+                   message=f"wave {wave} failed: fix it, then `{PROG} continue --from-wave {wave}`" + (f"\n{why}" if why else ""))
         return out
     sheet = latest_round(project_dir, gate)
     out.update(state="waiting for review", gate=gate, sheet=str(sheet) if sheet else None)

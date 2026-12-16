@@ -19,7 +19,7 @@ From your platform admin:
 On your side:
 
 * Python 3.11 or later, Git, and the Databricks CLI logged in to the workspace: `databricks auth login --host <workspace url> --profile <profile>`. Pass `--profile <profile>` to `init` (later commands reuse it) or set `DATABRICKS_CONFIG_PROFILE`.
-* A Git credential for your Git provider in the workspace (User settings, Linked accounts): the workspace Git folder uses it, and the build pushes to your branch with it.
+* A Git credential for your Git provider in the workspace (User settings, Linked accounts): the workspace Git folder uses it, and the build pushes to your branch with it. With the GitHub (Databricks GitHub app) credential, the app must have access to this repo: on GitHub, Settings, Applications, Installed GitHub Apps, Databricks, Configure, Repository access, add the repo (or choose All repositories). Without it the workspace can still clone a public repo, so `init` succeeds, but the build's first push fails with `PERMISSION_DENIED` (marine-lr-v2, 2026-12-16).
 * Your clone on a feature branch, never `main`: `git switch -c genie-build-<project>`.
 * Access to the sources, a SQL warehouse, `CREATE SCHEMA` on the destination catalog, and any reconciliation control files you will list (`init` checks all of them).
 

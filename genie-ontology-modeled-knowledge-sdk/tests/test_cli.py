@@ -287,6 +287,57 @@ def _no_git(_):
     return []
 
 
+def _cond(key: str, outcome: str) -> NS:
+    return NS(task_key=key, state=NS(result_state="SUCCESS", life_cycle_state="TERMINATED"),
+              condition_task=NS(outcome=outcome))
+
+
+def _excluded(key: str) -> NS:
+    return NS(task_key=key, state=NS(result_state="EXCLUDED", life_cycle_state="SKIPPED"))
+
+
+def _real_gate_stop_ws(stop_wave: str = "d4", verdict_error: str = "") -> NS:
+    """How a stop looks live (marine-lr-v2 run 515527076274713): the gate check is SUCCESS with outcome false,
+    later tasks are EXCLUDED, build_verdict FAILED, the run INTERNAL_ERROR / FAILED."""
+    tasks = []
+    for w in ("d3", "d4", "d5"):
+        if w < stop_wave:
+            tasks += [_task(f"w{w}_sessions"), _cond(f"w{w}_gate_check", "true")]
+        elif w == stop_wave:
+            tasks += [_task(f"w{w}_sessions"), _cond(f"w{w}_has_incomplete", "false"), _cond(f"w{w}_gate_check", "false")]
+        else:
+            tasks += [_excluded(f"w{w}_sessions"), _excluded(f"w{w}_gate_check")]
+    tasks.append(NS(task_key="build_verdict", run_id=9, state=NS(result_state="FAILED", life_cycle_state="TERMINATED")))
+    jobs = FakeJobs(tasks, life="INTERNAL_ERROR")
+    jobs.run.state.result_state = "FAILED"
+    jobs.get_run_output = lambda run_id: NS(error=verdict_error)
+    return NS(jobs=jobs)
+
+
+def test_status_sees_a_gate_check_that_evaluated_false(tmp_path):
+    _write_round(tmp_path, _sheet())
+    st = cli.run_status(_real_gate_stop_ws("d4"), 1, MANIFEST, tmp_path)
+    assert (st["state"], st["wave"], st["gate"]) == ("waiting for review", "d4", "design")
+    plan = cli.plan_continue(_real_gate_stop_ws("d4"), 1, MANIFEST, tmp_path, check_git=_no_git)
+    assert plan.get("gate") == "design"  # not "the last run did not stop at a wave"
+
+
+def test_status_names_a_non_gate_wave_and_the_verdict_reason(tmp_path):
+    err = "RuntimeError: BUILD_FAILED: 1 wave gate(s) failed: d3\nwave d3:\n  - gate status='fail': commit not pushed\n[Trace ID: x]"
+    st = cli.run_status(_real_gate_stop_ws("d3", err), 1, MANIFEST, tmp_path)
+    assert (st["state"], st["wave"]) == ("failed", "d3")
+    assert "commit not pushed" in st["message"] and "Trace ID" not in st["message"]
+
+
+def test_status_never_calls_a_failed_run_finished(tmp_path):
+    jobs = FakeJobs([_task("wd3_sessions"), _cond("wd3_gate_check", "true"),
+                     NS(task_key="build_verdict", run_id=9, state=NS(result_state="FAILED", life_cycle_state="TERMINATED"))])
+    jobs.run.state.result_state, jobs.run.state.state_message = "FAILED", "Task build_verdict failed"
+    jobs.get_run_output = lambda run_id: NS(error="")
+    st = cli.run_status(NS(jobs=jobs), 1, MANIFEST, tmp_path)
+    assert st["state"] == "failed" and "Task build_verdict failed" in st["message"]
+
+
 def test_wave_of_prefers_longest_match():
     assert cli.wave_of("wd1_sessions", ["d1", "d10"]) == "d1"
     assert cli.wave_of("wd10_gate", ["d1", "d10"]) == "d10"
