@@ -438,7 +438,7 @@ def _status(ws: Any, path: str) -> dict[str, Any] | None:
     except Exception as e:  # noqa: BLE001
         from .setup_project import _is_not_found
 
-        if _is_not_found(e) or "RESOURCE_DOES_NOT_EXIST" in str(e):
+        if _is_not_found(e):
             return None
         raise
 

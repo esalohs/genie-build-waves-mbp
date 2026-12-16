@@ -370,7 +370,13 @@ def _err(e: Exception) -> str:
 
 
 def _is_not_found(e: Exception) -> bool:
-    return "NotFound" in type(e).__name__ or "does not exist" in str(e).lower() or "not found" in str(e).lower()
+    """A missing path or object. The SDK raises ``ResourceDoesNotExist`` (a ``NotFound``) with messages such as
+    "Path (...) doesn't exist.", so the class hierarchy and error code are checked, not only the text."""
+    names = {c.__name__ for c in type(e).__mro__}
+    code = str(getattr(e, "error_code", "") or "")
+    text = str(e).lower()
+    return (bool(names & {"NotFound", "ResourceDoesNotExist"}) or code in ("RESOURCE_DOES_NOT_EXIST", "NOT_FOUND")
+            or "does not exist" in text or "doesn't exist" in text or "not found" in text)
 
 
 def _current_user(ws: Any, given: str) -> str:

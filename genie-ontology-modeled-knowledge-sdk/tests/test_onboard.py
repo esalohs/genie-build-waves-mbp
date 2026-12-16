@@ -57,6 +57,16 @@ def test_commit_commands_are_short():
     assert onboard.commit_commands(repo, [], "m") == [f"git push -u origin {BRANCH}"]
 
 
+def test_missing_path_errors_count_as_not_found():
+    from databricks.sdk.errors import NotFound, PermissionDenied, ResourceDoesNotExist
+
+    from genie_ontology_modeled_knowledge_sdk.setup_project import _is_not_found
+
+    assert _is_not_found(ResourceDoesNotExist("Path (/Users/u/.wtw-agentic-de/r) doesn't exist."))
+    assert _is_not_found(NotFound("whatever"))
+    assert not _is_not_found(PermissionDenied("User does not have permission"))
+
+
 def test_workspace_root():
     assert onboard.workspace_root(USER, REPO) == f"/Workspace/Users/{USER}/.wtw-agentic-de/{REPO}"
 
@@ -156,7 +166,10 @@ class FakeWs:
             if p in self.git_folders:
                 return {"object_type": "DIRECTORY", "object_id": self.git_folders[p]["id"],
                         "directory_info": {"is_git_folder": True}}
-            raise FakeNotFound(f"Path ({p}) doesn't exist. RESOURCE_DOES_NOT_EXIST")
+            # What the SDK raises (seen live): the code is not in the message, and the class is not named NotFound.
+            from databricks.sdk.errors import ResourceDoesNotExist
+
+            raise ResourceDoesNotExist(f"Path ({p}) doesn't exist.")
         raise AssertionError(f"unexpected API call {method} {path}")
 
 
