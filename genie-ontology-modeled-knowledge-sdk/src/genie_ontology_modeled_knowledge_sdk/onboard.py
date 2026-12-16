@@ -591,6 +591,8 @@ def _init(project_dir, *, env, profile, push, provider, skip_checks, force, ws, 
         except OnboardError as e:
             out(f"note: {e}")
         path = write_template(repo, client, out)
+        if profile:  # the next init and every later command reuse it
+            save_state(repo.name, profile=profile)
         out(f"wrote {path}")
         out(f"Next: fill in every <...> value in {PROJECT_FILE} (brackets included), then run `{PROG} init` again.")
         return 0
@@ -624,6 +626,7 @@ def _init(project_dir, *, env, profile, push, provider, skip_checks, force, ws, 
         raise OnboardError(f"cannot tell the Git provider of {repo.url}: pass --git-provider (gitHub, "
                            "gitHubEnterprise, azureDevOpsServices, gitLab, gitLabEnterpriseEdition, bitbucketCloud, "
                            "bitbucketServer, awsCodeCommit)")
+    profile = profile or load_state(repo.name).get("profile")
     ws = _connect(ws, profile)
     host = _norm_host(getattr(ws.config, "host", ""))
     if host and _norm_host(e["workspace_host"]) != host:

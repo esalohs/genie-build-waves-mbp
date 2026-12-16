@@ -69,11 +69,11 @@ Each project gets its own genie-build-waves instance (jobs `[dev <you>] <project
 ## 5. `build`, then answer each gate
 
 ```bash
-wtw-agentic-de build
-wtw-agentic-de status
+wtw-agentic-de build -f       # start, then follow the run
+wtw-agentic-de status -f      # pick the latest run up again (Ctrl-C stops following, not the run)
 ```
 
-`build` refuses to start if the SDK skills are missing or at another version. The build stops at Gate 1 (design), Gate 2 (data) and Gate 3 (acceptance); `status` says which and where the round is.
+`-f` (`--follow`) prints each task as it starts and finishes, the waves running, and stops at the end with where the run stopped: finished, waiting for a gate review, or the wave that failed and why. `--interval` sets the seconds between checks (default 30). `continue -f` and `restart -f` follow the new run the same way. `build` refuses to start if the SDK skills are missing or at another version. The build stops at Gate 1 (design), Gate 2 (data) and Gate 3 (acceptance); `status` says which and where the round is.
 
 ```bash
 git pull
@@ -84,6 +84,8 @@ git commit -am "Gate 1 answers" && git push
 wtw-agentic-de review --gate design          # also checks the answers are committed and pushed
 wtw-agentic-de continue
 ```
+
+When a wave fails rather than stopping at a gate, `status` names it and the reason. Fix the cause, then `wtw-agentic-de continue --from-wave <wave> -f`: a new run from that wave, with the same job parameters (`--dry-run` shows the tasks first). Commits the build made but could not push stay in the workspace Git folder: push them first (the folder's Git dialog), because the next run starts by syncing the folder with the branch on GitHub.
 
 `sign_off.approve: false` starts another round of that gate with your answers. Your name and date go into `reviews/decisions.yaml` with each answer. After a fix that is not a gate answer: `wtw-agentic-de restart --from-wave <wave>`. Every command takes `--job-id`, `--vars-file` or `--profile` to override what `init` and `deploy` stored.
 

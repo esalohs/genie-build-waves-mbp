@@ -2,6 +2,17 @@
 
 All notable changes to the Genie Ontology Modeled Knowledge SDK. The version has one source, `pyproject.toml`; `genie_ontology_modeled_knowledge_sdk.__version__` reads it (see `tests/test_version.py`).
 
+## Unreleased (0.1.5)
+
+Fixes from the first blank-repo run (marine-lr-v2, 2026-12-16).
+
+* `init` created no workspace Git folder: the SDK's `ResourceDoesNotExist` ("Path (...) doesn't exist.") was not read as a missing path.
+* `status` and `continue` see a stopped wave: live, its `w<id>_gate_check` condition task ends SUCCESS with outcome false and later tasks are EXCLUDED, so a FAILED run was reported "finished". `status` prints `build_verdict`'s reason and never calls a failed run finished.
+* `status -f` / `--follow` (also `build`, `continue`, `restart`): prints task starts and finishes and the status line until the run stops, then exits 0 (finished, waiting for review) or 1.
+* The scaffold adds its patterns to an existing root `.gitignore` instead of keeping it as is, so `.build-status/` and `.databricks/` are ignored and the file is committed.
+* `init --profile` on the first run (template) is remembered.
+* Quickstart: the Databricks GitHub app must have access to the repo, or the build's first push fails with `PERMISSION_DENIED`.
+
 ## 0.1.4 (2026-12-15)
 
 Ships the genie-build-waves bundle `v0.2.0` (`genie-build-waves/VERSION.txt`). Templates, the TPC-H example and `notebooks/publish_skills` pin `sdk_version` `0.1.4`.

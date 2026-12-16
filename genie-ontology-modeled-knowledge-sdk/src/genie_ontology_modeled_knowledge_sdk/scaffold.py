@@ -267,6 +267,22 @@ PROJECT_GITIGNORE = (
 )
 
 
+def merge_gitignore(existing: bytes, ours: str = PROJECT_GITIGNORE) -> bytes | None:
+    """``existing`` plus the scaffold's patterns it lacks (``None`` when it has them all).
+
+    A repo often has its own ``.gitignore`` before the scaffold (``.venv/``, an IDE folder); keeping it
+    unchanged left ``.build-status/`` and ``.databricks/`` unignored (marine-lr-v2, 2026-12-16).
+    """
+    text = existing.decode("utf-8", errors="replace")
+    have = {ln.strip() for ln in text.splitlines()}
+    missing = [ln for ln in ours.splitlines() if ln.strip() and not ln.startswith("#") and ln.strip() not in have]
+    if not missing:
+        return None
+    block = "# Added by the Genie Ontology SDK scaffold\n" + "\n".join(missing) + "\n"
+    sep = "" if not text or text.endswith("\n\n") else ("\n" if text.endswith("\n") else "\n\n")
+    return (text + sep + block).encode("utf-8")
+
+
 def _iter_files(root: Path) -> Iterator[Path]:
     """Yield template files under ``root`` (sorted), skipping protected/cache dirs."""
     for p in sorted(root.rglob("*")):
@@ -531,6 +547,14 @@ def scaffold_project(
         if dst.exists():
             if dst.is_file() and dst.read_bytes() == content:
                 report.unchanged.append(key)
+                continue
+            if key == ".gitignore" and dst.is_file():  # the repo's own: add what is missing, keep the rest
+                merged = merge_gitignore(dst.read_bytes())
+                if merged is None:
+                    report.unchanged.append(key)
+                else:
+                    dst.write_bytes(merged)
+                    report.overwritten.append(key)
                 continue
             if not force or not dst.is_file():
                 report.skipped.append(key)

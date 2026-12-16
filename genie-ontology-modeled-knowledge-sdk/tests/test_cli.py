@@ -338,6 +338,59 @@ def test_status_never_calls_a_failed_run_finished(tmp_path):
     assert st["state"] == "failed" and "Task build_verdict failed" in st["message"]
 
 
+def _t(key, life, result="", start=None, end=None, outcome=None):
+    t = NS(task_key=key, state=NS(life_cycle_state=life, result_state=result), start_time=start, end_time=end)
+    if outcome:
+        t.condition_task = NS(outcome=outcome)
+    return t
+
+
+def test_follow_prints_changes_until_the_gate_stop(tmp_path):
+    _write_round(tmp_path, _sheet())
+    snapshots = [
+        NS(run_id=5, run_page_url="https://x/run/5", state=NS(life_cycle_state="PENDING"), tasks=[]),
+        NS(run_id=5, run_page_url="https://x/run/5", state=NS(life_cycle_state="RUNNING"),
+           tasks=[_t("wd3_sessions", "RUNNING", start=0), _t("wd4_sessions", "PENDING")]),
+        NS(run_id=5, run_page_url="https://x/run/5", state=NS(life_cycle_state="RUNNING"),
+           tasks=[_t("wd4_sessions", "RUNNING", start=126_000),  # API order is not time order
+                  _t("wd3_gate_check", "TERMINATED", "SUCCESS", 125_000, outcome="true"),
+                  _t("wd3_sessions", "TERMINATED", "SUCCESS", 0, 125_000)]),
+        NS(run_id=5, run_page_url="https://x/run/5", state=NS(life_cycle_state="INTERNAL_ERROR", result_state="FAILED"),
+           tasks=[_t("wd3_sessions", "TERMINATED", "SUCCESS", 0, 125_000),
+                  _t("wd3_gate_check", "TERMINATED", "SUCCESS", 125_000, outcome="true"),
+                  _t("wd4_sessions", "TERMINATED", "SUCCESS", 126_000, 135_001),
+                  _t("wd4_gate_check", "TERMINATED", "SUCCESS", 136_000, outcome="false"),
+                  _t("wd5_sessions", "SKIPPED", "EXCLUDED")]),
+    ]
+    gets, sleeps, lines = [], [], []
+    ws = NS(jobs=NS(get_run=lambda rid: gets.append(rid) or snapshots[min(len(gets), len(snapshots)) - 1],
+                    list_runs=lambda job_id, limit: [NS(run_id=5)]))
+    rc = cli.follow_run(ws, 1, MANIFEST, tmp_path, interval=7, out=lines.append, sleep=sleeps.append, clock=lambda: "t")
+    assert rc == 0 and sleeps == [7, 7, 7]
+    assert lines[0].startswith("following run 5: https://x/run/5")
+    body = [ln.removeprefix("t  ") for ln in lines[1:]]
+    assert body == [
+        "running wave(s) -",
+        "wd3_sessions started",
+        "running wave(s) d3",
+        "wd3_sessions SUCCESS (2m05s)",
+        "wd3_gate_check SUCCESS (condition true)",
+        "wd4_sessions started",
+        "running wave(s) d4",
+        "wd4_sessions SUCCESS (9s)",
+        "wd4_gate_check SUCCESS (condition false)",
+        body[-1],
+    ]
+    assert body[-1].startswith("waiting for the 'design' review")  # wd5 EXCLUDED is not printed
+
+
+def test_follow_exits_1_on_a_failed_wave(tmp_path):
+    run = NS(run_id=5, run_page_url="u", state=NS(life_cycle_state="TERMINATED", result_state="FAILED"),
+             tasks=[_t("wd3_sessions", "TERMINATED", "FAILED")])
+    ws = NS(jobs=NS(get_run=lambda rid: run, get_run_output=lambda rid: NS(error="")))
+    assert cli.follow_run(ws, 1, MANIFEST, tmp_path, run_id=5, out=lambda m: None, sleep=lambda s: None) == 1
+
+
 def test_wave_of_prefers_longest_match():
     assert cli.wave_of("wd1_sessions", ["d1", "d10"]) == "d1"
     assert cli.wave_of("wd10_gate", ["d1", "d10"]) == "d10"

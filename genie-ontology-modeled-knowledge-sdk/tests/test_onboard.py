@@ -230,6 +230,16 @@ def test_first_run_without_a_workspace_leaves_host_and_user_to_fill(repo, monkey
     assert "workspace_host" in todo and "engineering" in todo
 
 
+def test_first_run_profile_is_remembered(repo, monkeypatch):
+    seen = []
+    monkeypatch.setattr(onboard, "_connect", lambda ws, profile: seen.append(profile) or FakeWs())
+    assert onboard.init(repo.local, profile="marine", out=lambda m: None) == 0
+    assert onboard.load_state(REPO)["profile"] == "marine"
+    fill(repo.local / "project.yaml")
+    onboard.init(repo.local, push=False, provider="gitHub", out=lambda m: None)  # no --profile this time
+    assert seen == ["marine", "marine"]
+
+
 def test_filled_template_validates(repo):
     onboard.init(repo.local, ws=FakeWs(), out=lambda m: None)
     fill(repo.local / "project.yaml")
@@ -292,6 +302,19 @@ def test_second_run_sets_everything_up(repo):
     assert onboard.init(repo.local, ws=ws, push=True, provider="gitHub", out=out2) == 0, "\n".join(log2)
     assert "already committed and pushed" in log2
     assert len(ws.created) == 1 and any(m.startswith("updated Git folder") for m in log2)
+
+
+def test_an_existing_gitignore_gets_the_scaffold_patterns_and_is_committed(repo):
+    # The quickstart adds .venv/ to .gitignore before init: that file used to be kept as is, untracked,
+    # so .build-status/ and .databricks/ were not ignored in the workspace Git folder (marine-lr-v2).
+    (repo.local / ".gitignore").write_text(".venv/\n")
+    _ready(repo)
+    assert onboard.init(repo.local, ws=FakeWs(), push=True, provider="gitHub", out=lambda m: None) == 0
+    pushed = git(repo.remote, "show", f"{BRANCH}:.gitignore")
+    assert pushed.startswith(".venv/\n") and ".build-status/" in pushed and "**/.databricks/" in pushed
+    from genie_ontology_modeled_knowledge_sdk.scaffold import merge_gitignore
+
+    assert merge_gitignore(pushed.encode()) is None  # a rerun adds nothing
 
 
 def test_declining_the_push_prints_the_commands(repo):

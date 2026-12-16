@@ -632,8 +632,8 @@ def stopped_wave(run: Any, waves: list[str]) -> str | None:
     return None
 
 
-def run_status(ws: Any, job_id: int, manifest: dict[str, Any], project_dir: str | Path) -> dict[str, Any]:
-    run = latest_run(ws, job_id)
+def run_status(ws: Any, job_id: int, manifest: dict[str, Any], project_dir: str | Path, run: Any = None) -> dict[str, Any]:
+    run = run if run is not None else latest_run(ws, job_id)
     if run is None:
         return {"state": "no runs", "message": f"job {job_id} has no runs: start one with `{PROG} build`"}
     life = _val(getattr(run.state, "life_cycle_state", ""))
@@ -672,6 +672,86 @@ def run_status(ws: Any, job_id: int, manifest: dict[str, Any], project_dir: str 
             + (f"({n} item(s) open)" if n else "(complete: commit, push, then continue)")
         )
     return out
+
+
+# --- follow a run (status --follow, build/continue/restart --follow) ---------------
+
+ACTIVE = ("PENDING", "QUEUED", "RUNNING", "TERMINATING", "BLOCKED", "WAITING_FOR_RETRY")
+
+
+def _duration(t: Any) -> str:
+    start, end = getattr(t, "start_time", None), getattr(t, "end_time", None)
+    if start is None or not end or end < start:
+        return ""
+    s = int((end - start) / 1000)
+    return f" ({s // 60}m{s % 60:02d}s)" if s >= 60 else f" ({s}s)"
+
+
+def task_events(prev: dict[str, tuple[str, str]], run: Any) -> tuple[dict[str, tuple[str, str]], list[str]]:
+    """Task changes since ``prev``: started, and finished with result (condition outcome, duration).
+
+    Queued, skipped and excluded tasks are left out: a stopped wave excludes every later task.
+    """
+    cur: dict[str, tuple[str, str]] = {}
+    events: list[str] = []
+    tasks = sorted(getattr(run, "tasks", None) or [],  # time order, so a catch-up reads like the run
+                   key=lambda t: getattr(t, "start_time", None) if getattr(t, "start_time", None) is not None else float("inf"))
+    for t in tasks:
+        life = _val(getattr(t.state, "life_cycle_state", ""))
+        result = _val(getattr(t.state, "result_state", ""))
+        cur[t.task_key] = (life, result)
+        if prev.get(t.task_key) == (life, result) or life in ("SKIPPED", "PENDING", "QUEUED", "BLOCKED") or result == "EXCLUDED":
+            continue
+        if life == "RUNNING":
+            if prev.get(t.task_key, ("",))[0] != "RUNNING":
+                events.append(f"{t.task_key} started")
+        elif life in ("TERMINATED", "INTERNAL_ERROR"):
+            outcome = getattr(getattr(t, "condition_task", None), "outcome", None)
+            events.append(f"{t.task_key} {result or life}" + (f" (condition {outcome})" if outcome else "") + _duration(t))
+    return cur, events
+
+
+def follow_run(
+    ws: Any,
+    job_id: int,
+    manifest: dict[str, Any],
+    project_dir: str | Path,
+    *,
+    run_id: int | None = None,
+    interval: float = 30,
+    out: Callable[[str], None] = print,
+    sleep: Callable[[float], None] | None = None,
+    clock: Callable[[], str] | None = None,
+) -> int:
+    """Print task changes and the status line as they happen until the run stops; then its final status.
+
+    Exit code: 0 finished or waiting for a review, 1 failed or no run.
+    """
+    import time
+    from datetime import datetime
+
+    sleep = sleep or time.sleep
+    clock = clock or (lambda: datetime.now().strftime("%H:%M:%S"))
+    prev: dict[str, tuple[str, str]] = {}
+    last = None
+    while True:
+        run = ws.jobs.get_run(run_id) if run_id else latest_run(ws, job_id)
+        if run is None:
+            out(f"job {job_id} has no runs: start one with `{PROG} build`")
+            return 1
+        if run_id is None:
+            run_id = run.run_id
+            out(f"following run {run_id}: {getattr(run, 'run_page_url', '')}  (Ctrl-C stops following, not the run)")
+        prev, events = task_events(prev, run)
+        for e in events:
+            out(f"{clock()}  {e}")
+        st = run_status(ws, job_id, manifest, project_dir, run=run)
+        if st["message"] != last:
+            out(f"{clock()}  {st['message']}")
+            last = st["message"]
+        if st["state"] != "running":
+            return 0 if st["state"] in ("finished", "waiting for review") else 1
+        sleep(interval)
 
 
 def plan_continue(
@@ -930,6 +1010,9 @@ def _parser() -> argparse.ArgumentParser:
                        ("continue", "resume after a gate review"), ("restart", "new run from a wave after a fix")):
         c = sub.add_parser(name, help=text)
         c.add_argument("--job-id", type=int, default=None, help="the instance's build job id (default: from deploy)")
+        c.add_argument("-f", "--follow", action="store_true",
+                       help="keep printing task changes and the status until the run stops")
+        c.add_argument("--interval", type=float, default=30, help="--follow: seconds between checks (default 30)")
         c.add_argument("--profile", default=None, help="Databricks CLI profile (default: the one init used)")
         c.add_argument("--project-dir", default=".")
         c.add_argument("--manifest", default=None, help="default: <project-dir>/docs/plans/waves.json")
@@ -1089,9 +1172,12 @@ def main(argv: list[str] | None = None, *, ws: Any = None) -> int:
                 return 1
         values = json.loads(Path(args.vars_file).read_text(encoding="utf-8"))
         waiter = start_build(client, args.job_id, values)
-        print(f"started run {getattr(waiter, 'run_id', getattr(getattr(waiter, 'response', None), 'run_id', '?'))} of job {args.job_id}")
-        return 0
+        run_id = getattr(waiter, "run_id", getattr(getattr(waiter, "response", None), "run_id", None))
+        print(f"started run {run_id or '?'} of job {args.job_id}")
+        return _follow(client, args, manifest, project_dir, run_id) if args.follow else 0
     if args.command == "status":
+        if args.follow:
+            return _follow(client, args, manifest, project_dir, None)
         st = run_status(client, args.job_id, manifest, project_dir)
         print(st["message"])
         if st.get("url"):
@@ -1119,7 +1205,17 @@ def main(argv: list[str] | None = None, *, ws: Any = None) -> int:
     print(res["message"], file=sys.stdout if res["ok"] else sys.stderr)
     if not res["ok"]:
         print(json.dumps(payload, indent=2), file=sys.stderr)
-    return 0 if res["ok"] else 1
+        return 1
+    return _follow(client, args, manifest, project_dir, res.get("run_id")) if args.follow else 0
+
+
+def _follow(client: Any, args: argparse.Namespace, manifest: dict[str, Any], project_dir: Path, run_id: Any) -> int:
+    try:
+        return follow_run(client, args.job_id, manifest, project_dir, run_id=int(run_id) if run_id else None,
+                          interval=max(5.0, args.interval))
+    except KeyboardInterrupt:
+        print(f"\nstopped following; the run goes on (`{PROG} status -f` picks it up again)")
+        return 0
 
 
 if __name__ == "__main__":  # pragma: no cover
