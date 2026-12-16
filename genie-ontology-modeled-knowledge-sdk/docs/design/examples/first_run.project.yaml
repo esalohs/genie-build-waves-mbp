@@ -14,7 +14,7 @@ project:
     Marine cargo loss ratio is incurred loss over earned premium, with claims grouped by conveyance
     (vessel and voyage, or location for storage) rather than by occurrence.
   owners:
-    engineering: [ethan.lee@databricks.com]
+    engineering: [jane.doe@example.com]
 
 sources:
   systems:
@@ -28,7 +28,7 @@ data_engineering:
 
 environments:
   dev:
-    workspace_host: https://adb-7405610132179364.4.azuredatabricks.net
+    workspace_host: https://adb-1234567890123456.7.azuredatabricks.net
     warehouse_id: 5515d771ccfdc65c
     destination: {catalog: crb_we_marine_uat, transform_schema: transform, published_schema: published}
-    sdk: {catalog: crb_we_genie_build_waves_uat, schema: dev_ethan_lee_ontology_sdk}
+    sdk: {catalog: crb_we_genie_build_waves_uat, schema: dev_jane_doe_ontology_sdk}

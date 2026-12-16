@@ -1,6 +1,6 @@
 # L100 — Genie Ontology Modeled Knowledge SDK
 
-Matthew Giglia | Databricks Field Engineering
+Databricks Field Engineering
 Version: 0.1-draft | Date: 2026-11-24 | Status: Design Phase 1
 
 ## Executive Summary
@@ -166,11 +166,7 @@ Only `target_catalog`, `source_catalog`, `warehouse_id`, and `workspace.host` ch
 | Asset | Relationship |
 |---|---|
 | [genie-build-waves](../../../genie-build-waves) | Orchestration engine (in this repo) |
-| [developer-user-isolation-in-uc](../../../developer-user-isolation-in-uc) | UC naming convention and zero-hardcoding rule (in this repo) |
-| [sdlc-best-practices](../../../sdlc-best-practices) | Bundle deployment patterns and CI/CD (in this repo) |
 | Rapid Ontology Standup (external methodology) | The SDK automates its metric view standup and agent standup phases |
 | Genie production readiness (external guidance) | Deployed agents should meet its requirements |
 
-Build status: **build-0 complete.** Waves 0-0 to 0-10 of the [build-0 plans](../plans/INDEX.md) passed their gates; wave 0-10 wrote the docs. The SDK library, six skills, both bundle templates, the run kit and the init tool exist, and a dogfood run on `samples.tpch` registered 7 metric views, deployed 1 Genie Agent (3/3 probes) and scored 93.3% on a 15-question baseline benchmark. UC Pages (Wave 5.5) ran as a dry run only, because no Discover domain exists for the example. How to run it: [usage guide](../usage.md). Build-1 input: [build-0 observations](../build-0-observations.md) and the owner-accepted [build-1 requests](../plans/build-1/REQUESTS.md). The original L300 pipeline-run plans stay as reference in [l300-pipeline/](l300-pipeline/README.md).
-
-Build 1 (waves 1-0 to 1-17, [build-1 plans](../plans/build-1/INDEX.md)): CI, a versioned wheel (`0.1.1`, [CHANGELOG](../../CHANGELOG.md)), skills published to Unity Catalog, a guided setup notebook and a fixed run kit. Wave 5.5 now writes DRAFT UC Pages in a development domain (23 TPC-H terms). Wave 8 became the exhaustive MV-first tuning protocol: on TPC-H the tuning split went from 83.8% to 94.8% and the holdout from 83.3% to 97.6% with no agent instruction changes ([tuning summary](../../examples/tpch/docs/tuning/tuning_summary.md)), and an independent report simulation scored 83.75% ([results](../../examples/tpch/docs/evaluation/report_simulation_results.md)). A customer-path child build on `samples.bakehouse` reached a passing verdict ([run report](../customer-path/run_report.md)). Build-2 input: [build-1 observations](../build-1-observations.md) and the proposed [build-2 requests](../plans/build-2/REQUESTS.md).
+Status: the SDK library, six skills, both bundle templates, the run kit, the data engineering run kit and the `wtw-agentic-de` CLI exist; releases are in the [CHANGELOG](../../CHANGELOG.md). On `samples.tpch` the pipeline registered 7 metric views, deployed 1 Genie Agent, wrote DRAFT UC Pages (23 terms), and exhaustive MV-first tuning took the tuning split from 83.8% to 94.8% and the holdout from 83.3% to 97.6% with no agent instruction changes ([tuning summary](../../examples/tpch/docs/tuning/tuning_summary.md)); an independent report simulation scored 83.75% ([results](../../examples/tpch/docs/evaluation/report_simulation_results.md)). How to run it: [usage guide](../usage.md). The original L300 pipeline-run plans stay as reference in [l300-pipeline/](l300-pipeline/README.md).

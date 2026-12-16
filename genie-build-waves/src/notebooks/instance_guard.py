@@ -4,7 +4,7 @@ Every instance (`instance_suffix`) has its own remote state under
 `.bundle/genie-build-waves<suffix>/<target>/state/`, but the CLI also keeps a local
 state cache that is not keyed by the suffix. Deploying instance B can reuse instance
 A's cached state, bind to A's job IDs, rename them and reset them to the placeholder
-(docs/plans/2026-10-26_instance-state-isolation.md). These checks catch that before
+(instance state isolation, 2026-10-26). These checks catch that before
 `bundle deploy` (scripts/deploy_instance.py) and again before setup patches the jobs
 (setup_build_waves_job.ipynb).
 

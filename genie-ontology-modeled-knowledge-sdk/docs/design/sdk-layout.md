@@ -1,6 +1,6 @@
 # Genie Ontology Modeled Knowledge SDK — Repository Layout
 
-The layout of the SDK repository (`build_root`) and which build-0 session owns each part. Module APIs are the cross-session contracts in [docs/plans/INDEX.md](../plans/INDEX.md#cross-session-contracts); this page is the map.
+The layout of the SDK repository and its module contracts: this page is the map. Each module's docstring lists its public API.
 
 ## Tree
 
@@ -66,7 +66,7 @@ genie-ontology-modeled-knowledge-sdk/
 | 10a-16 | 0-4..0-9 | `examples/tpch/**` outputs, per the INDEX shared-files table |
 | 17 | 0-10 | build-0 docs (`README.md`, `PROJECT_MEMORY.md`, L100 updates) |
 
-The manifest (`docs/plans/waves.json`) is authoritative for `owned_paths`; this table summarizes it.
+
 
 ## Conventions
 

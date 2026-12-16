@@ -1,6 +1,6 @@
 """Genie Agent configuration builder (L200-G, Waves 6-7).
 
-Public API (cross-session contract, see ``docs/plans/INDEX.md``):
+Public API (cross-session contract, see ``docs/design/sdk-layout.md``):
 
 * ``MvRef`` / ``AgentPlan``                 - inputs and outputs of agent planning
 * ``plan_agents(mvs, max_per_agent=50)``    - organize metric views into agents; splits at

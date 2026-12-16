@@ -16,8 +16,8 @@ from genie_ontology_modeled_knowledge_sdk.config import load_config
 
 SDK_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = SDK_ROOT / "docs" / "design" / "examples"
-USER = "ethan.lee@databricks.com"
-BUILD_ROOT = "/Workspace/Users/ethan.lee@databricks.com/marine-lr-ontology"
+USER = "jane.doe@example.com"
+BUILD_ROOT = "/Workspace/Users/jane.doe@example.com/marine-lr-ontology"
 TOKEN_RE = re.compile(r"\{\{\s*(" + "|".join(scaffold.RUN_TOKENS) + r")\s*\}\}")
 
 pytestmark = pytest.mark.skipif(
@@ -77,7 +77,7 @@ def test_wave_order_and_merge_block_removed(de_project):
 
 def test_runtime_target_uses_dev_prefixed_name_and_build_root(de_project):
     t = _manifest(de_project[0])["runtime_targets"]["de_pipeline"]
-    assert t["name"] == "[dev ethan_lee] marine_lr_pipeline"
+    assert t["name"] == "[dev jane_doe] marine_lr_pipeline"
     assert t["bundle_root"] == f"{BUILD_ROOT}/data-pipelines"
 
 

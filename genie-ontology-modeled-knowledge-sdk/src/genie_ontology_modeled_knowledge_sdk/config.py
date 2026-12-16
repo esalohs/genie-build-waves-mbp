@@ -1,6 +1,6 @@
 """Input contract for a Genie Ontology Modeled Knowledge SDK run (``sdk_config.json``).
 
-Public API (cross-session contract, see ``docs/plans/INDEX.md``):
+Public API (cross-session contract, see ``docs/design/sdk-layout.md``):
 
 * ``SdkConfig``                         - typed view of a validated config
 * ``load_config(path) -> SdkConfig``    - read JSON (or YAML) and validate

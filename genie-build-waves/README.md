@@ -71,7 +71,7 @@ A manifest can span several bundles. List them in a wave's `validate_bundles` (`
 |---|---|---|
 | Session Runner skill | `src/skills/genie-build-session-runner/SKILL.md` | Prompt for one session: load manifest, read plan, implement within owned paths, validate, write status JSON |
 | Wave Integrator skill | `src/skills/genie-build-wave-integrator/SKILL.md` | Prompt for per-wave integration: collect status, check strays, commit+push, write gate JSON |
-| Build Monitor skill | `src/skills/genie-build-monitor/SKILL.md` | Optional external monitor (any agent with the Databricks CLI and Git): reports waves, repairs per a decision table, optional level 3 fix-and-repair via `wN_sync`, code review after the build. Setup publishes it to UC as `<skills_catalog>.<skills_schema>.genie_build_monitor` for agents that read UC Skills; no automation uses it. See `docs/plans/2026-11-03_devin-monitor-requirements.md` |
+| Build Monitor skill | `src/skills/genie-build-monitor/SKILL.md` | Optional external monitor (any agent with the Databricks CLI and Git): reports waves, repairs per a decision table, optional level 3 fix-and-repair via `wN_sync`, code review after the build. Setup publishes it to UC as `<skills_catalog>.<skills_schema>.genie_build_monitor` for agents that read UC Skills; no automation uses it. |
 | Build Planner skill | `src/skills/genie-build-planner/SKILL.md` | Planning guide you give Genie Code in your project folder: decompose into waves/sessions, write plans and `waves.json`. Not published to UC |
 | Branch sync notebook | `src/notebooks/sync_branch.ipynb` | First task of each wave in `git` / `hybrid` workflows: pulls the build branch into the Git folder (helpers in `branch_sync.py`), writes `wave_<N>_sync.json`, sets `synced` for `wN_synced` |
 | Monitor grants helpers | `src/notebooks/monitor_grants.py` | Least-privilege UC grants setup gives `monitor_principal`: USE CATALOG, USE SCHEMA, READ VOLUME on the monitor skill only |
@@ -210,7 +210,6 @@ Optional variables (with defaults): `project_name` (`"Genie Build Waves"`, used 
 * Do not deploy instances through the Genie Code CLI tool; its cache cannot be cleared.
 * Setup runs the same guard before it publishes or resets anything, and fails with `INSTANCE_GUARD_FAILED` when the jobs look like another instance's (for example the build job's latest run used a different manifest). If you deliberately moved a project to a new manifest, run setup once with `force=true`.
 
-Background: [docs/plans/2026-10-26_instance-state-isolation.md](docs/plans/2026-10-26_instance-state-isolation.md).
 
 ### 3. Run setup to patch jobs
 
@@ -295,7 +294,7 @@ After a feature branch is merged to main and deleted on the remote, the build jo
 
 ## External monitor (optional)
 
-An agent outside the workspace (a coding agent, an operations agent) can watch build runs, report each wave, repair, and review the result, following `src/skills/genie-build-monitor/SKILL.md`. It works at a level you give it: 1 report, 2 repair, 3 fix and repair, 4 act for you (start the build, push small fixes and repair from `w<wave>_sync` without asking, within `max_repairs` and the skill's stop conditions). Setup publishes that skill to UC as `<skills_catalog>.<skills_schema>.genie_build_monitor`. Full requirements: `docs/plans/2026-11-03_devin-monitor-requirements.md`.
+An agent outside the workspace (a coding agent, an operations agent) can watch build runs, report each wave, repair, and review the result, following `src/skills/genie-build-monitor/SKILL.md`. It works at a level you give it: 1 report, 2 repair, 3 fix and repair, 4 act for you (start the build, push small fixes and repair from `w<wave>_sync` without asking, within `max_repairs` and the skill's stop conditions). Setup publishes that skill to UC as `<skills_catalog>.<skills_schema>.genie_build_monitor`.
 
 **Manual setup (once per monitor):**
 
@@ -313,7 +312,7 @@ An agent outside the workspace (a coding agent, an operations agent) can watch b
 
 Genie Code prompt to wire it up:
 
-> Read `[/Workspace/Users/you@example.com/genie-build-waves]/README.md`, section "External monitor (optional)", and `docs/plans/2026-11-03_devin-monitor-requirements.md`. The monitor's service principal application ID is `[application id]` (or: I have not created it yet; list the manual steps for me and stop). Add `monitor_principal` to my vars file `[vars file path]`, redeploy this instance with `scripts/deploy_instance.py`, run the setup job, and show me `monitor_grants` from the setup output. Also set `monitor_job_level` to `[CAN_VIEW | CAN_MANAGE_RUN]`, show me the build job's permissions after the deploy, then grant the principal `CAN_READ` on `build_root` after I confirm. Do not edit `databricks.yml`.
+> Read `[/Workspace/Users/you@example.com/genie-build-waves]/README.md`, section "External monitor (optional)", and `src/skills/genie-build-monitor/SKILL.md`. The monitor's service principal application ID is `[application id]` (or: I have not created it yet; list the manual steps for me and stop). Add `monitor_principal` to my vars file `[vars file path]`, redeploy this instance with `scripts/deploy_instance.py`, run the setup job, and show me `monitor_grants` from the setup output. Also set `monitor_job_level` to `[CAN_VIEW | CAN_MANAGE_RUN]`, show me the build job's permissions after the deploy, then grant the principal `CAN_READ` on `build_root` after I confirm. Do not edit `databricks.yml`.
 
 **Between builds.** The same agent can make small owner-requested changes on the build branch while no run is active: Genie Code drafts the prompt (scope, files allowed, checks, expected branch HEAD), you review it, the agent pulls, checks the HEAD, commits and pushes fast-forward only, and Genie Code pulls, reviews the diff, validates with your credentials and deploys. Keep one writer at a time on the branch.
 

@@ -101,7 +101,7 @@ targets:
       build_root: /Workspace/Users/you@example.com/my-project
       build_branch: feature-genie-build
       manifest_path: /Workspace/Users/you@example.com/my-project/docs/plans/waves.json
-      skills_catalog: hls_fde_dev
+      skills_catalog: my_catalog_dev
       skills_schema: dev_build_waves
       # Uncomment to grant an external monitor the build job and the monitor skill (or pass --var):
       # monitor_principal: 00000000-0000-0000-0000-000000000000  # monitor SPN application ID
@@ -122,5 +122,5 @@ targets:
       build_root: /Workspace/Users/you@example.com/my-project
       build_branch: feature-genie-build
       manifest_path: /Workspace/Users/you@example.com/my-project/docs/plans/waves.json
-      skills_catalog: hls_fde
+      skills_catalog: my_catalog
       skills_schema: build_waves

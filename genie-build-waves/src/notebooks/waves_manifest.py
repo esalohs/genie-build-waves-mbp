@@ -13,7 +13,7 @@ session that stops at the Genie Code step limit still ends its for_each iteratio
 and a repair cannot re-run a SUCCESS iteration. After the sessions, each pass k runs
 w<w>_find_incomplete[k] (notebook: sessions with no final status) -> w<w>_has_incomplete[k]
 (If/else) -> w<w>_continue[k] (for_each over the incomplete sessions, runner with
-continuation=k). See docs/plans/2026-11-03_continuation-pass.md.
+continuation=k).
 
 Branch sync (git and hybrid workflows, `workflow.sync_branch`, default true). Each wave starts
 with w<w>_sync (notebook: pull the build branch into the Git folder, fast-forward, as the job's

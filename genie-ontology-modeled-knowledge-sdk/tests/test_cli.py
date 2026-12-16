@@ -15,8 +15,8 @@ from genie_ontology_modeled_knowledge_sdk.config import validate_config
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "docs" / "design" / "examples"
-USER = "ethan.lee@databricks.com"
-WS_ROOT = "/Workspace/Users/ethan.lee@databricks.com/marine-lr-ontology"
+USER = "jane.doe@example.com"
+WS_ROOT = "/Workspace/Users/jane.doe@example.com/marine-lr-ontology"
 
 pytestmark = pytest.mark.skipif(not EXAMPLES.is_dir(), reason="no SDK source tree (design examples)")
 
@@ -40,17 +40,17 @@ def test_init_marine_writes_published_sources_and_dev_prefixed_schemas(tmp_path)
     assert rep["errors"] == []
     cfg = json.loads((tmp_path / "sdk_config.json").read_text())
     assert validate_config(cfg) == []
-    assert cfg["source_schemas"] == ["crb_we_marine_uat.dev_ethan_lee_published"]
+    assert cfg["source_schemas"] == ["crb_we_marine_uat.dev_jane_doe_published"]
     assert "source_tables" not in cfg  # original sources go to de_sources.json
     assert (cfg["target_catalog"], cfg["target_schema"]) == ("crb_we_marine_uat", "published")
     mv = json.loads((tmp_path / "ontology-metric-views/.databricks/bundle/dev/variable-overrides.json").read_text())
     assert (mv["schema_name"], mv["source_catalog"], mv["source_schema"]) == (
-        "published", "crb_we_marine_uat", "dev_ethan_lee_published")
+        "published", "crb_we_marine_uat", "dev_jane_doe_published")
     agents = json.loads((tmp_path / "ontology-genie-agents/.databricks/bundle/dev/variable-overrides.json").read_text())
-    assert agents["schema"] == "dev_ethan_lee_published"
+    assert agents["schema"] == "dev_jane_doe_published"
     de = json.loads((tmp_path / "docs/plans/de_sources.json").read_text())
-    assert de["destination"] == {"catalog": "crb_we_marine_uat", "transform_schema": "dev_ethan_lee_transform",
-                                 "published_schema": "dev_ethan_lee_published"}
+    assert de["destination"] == {"catalog": "crb_we_marine_uat", "transform_schema": "dev_jane_doe_transform",
+                                 "published_schema": "dev_jane_doe_published"}
     assert sum(len(s.get("tables", [])) for s in de["systems"]) == 15
     assert de["controls"][0]["path"].startswith("/Volumes/crb_we_marine_uat/controls/reconciliation/")
     vars_values = json.loads((tmp_path.parent / f"{tmp_path.name}.vars.json").read_text())

@@ -1,6 +1,6 @@
 # L200-C — Supplemental Context Parser
 
-Matthew Giglia | Databricks Field Engineering
+Databricks Field Engineering
 Version: 0.1-draft | Date: 2026-11-24
 
 **Parent:** [L100 — Genie Ontology Modeled Knowledge SDK](L100-genie-ontology-modeled-knowledge-sdk.md)

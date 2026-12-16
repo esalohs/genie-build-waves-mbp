@@ -1,6 +1,6 @@
 # Genie Ontology Modeled Knowledge SDK — Glossary
 
-Matthew Giglia | Databricks Field Engineering
+Databricks Field Engineering
 Version: 1.0 | Date: 2026-11-24
 
 Terms and definitions used throughout the SDK design. Structured for potential UC Pages registration.

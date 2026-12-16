@@ -1,6 +1,6 @@
 # Benchmark review and corrected rescore (build 1)
 
-Owner review, 2026-11-26, after tuning converged (wave 1-13). The benchmark stayed frozen from the baseline through the last tuning iteration, so the tuning curve in [accuracy_history.json](accuracy_history.json) is comparable across iterations. Eleven questions were then corrected in [benchmark/](benchmark/); the final tuning eval run was re-graded offline with [benchmark_review/rescore_corrected_benchmark](benchmark_review/rescore_corrected_benchmark.ipynb).
+Owner review, 2026-11-26, after tuning converged (wave 1-13). The benchmark stayed frozen from the baseline through the last tuning iteration, so the tuning curve in [accuracy_history.json](accuracy_history.json) is comparable across iterations. Eleven questions were then corrected in [benchmark/](benchmark/); the final tuning eval run was re-graded offline for the changed questions with Genie's chat-mode rules.
 
 ## Scores (final tuning eval run `01f1e9bfb0df1b80b8150581a4dc3e1d`, iteration 5)
 

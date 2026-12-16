@@ -144,5 +144,5 @@ def fake_ws() -> FakeWorkspaceClient:
 
 @pytest.fixture
 def tpch_config() -> dict:
-    """The TPC-H dogfood config from docs/plans/INDEX.md (a fresh copy)."""
+    """The TPC-H example config (a fresh copy)."""
     return copy.deepcopy(TPCH_CONFIG)

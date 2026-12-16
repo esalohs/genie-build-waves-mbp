@@ -1,6 +1,6 @@
 """The metric view ``manifest.json``: the forEach input of the registration job.
 
-Shape (see ``docs/plans/INDEX.md`` cross-session contracts)::
+Shape (see ``docs/design/sdk-layout.md`` cross-session contracts)::
 
     [{"name": "mv_tpch_revenue",
       "yaml_path": "metric_views/tpch_supply_chain/mv_tpch_revenue.yml",

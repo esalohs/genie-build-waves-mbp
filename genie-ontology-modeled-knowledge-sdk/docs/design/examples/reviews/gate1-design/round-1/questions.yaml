@@ -9,7 +9,7 @@ round: 1
 build_run_id: "000000000000000"
 created: "2027-01-05"
 readme: README.md
-reviewers: [ethan.lee@databricks.com]
+reviewers: [jane.doe@example.com]
 
 questions:
   - id: source_table_scope

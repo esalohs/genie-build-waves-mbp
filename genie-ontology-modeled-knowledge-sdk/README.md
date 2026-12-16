@@ -4,7 +4,7 @@ A developer toolkit that automates the end-to-end standup of modeled knowledge f
 
 Codifies the Rapid Ontology Standup methodology into a repeatable, metadata-driven pipeline orchestrated by [genie-build-waves](../genie-build-waves/README.md) Lakeflow Jobs and deployed as Declarative Automation Bundles.
 
-**Status: build 1 in its last wave** (wave 1-17, documentation; the build verdict is recorded in [docs/sessions/INDEX.md](docs/sessions/INDEX.md)). Build 1 added CI, a versioned wheel (now `0.1.1`, see [CHANGELOG.md](CHANGELOG.md)), skills published to Unity Catalog, a guided setup notebook, a fixed run kit, exhaustive metric-view-first tuning of the TPC-H agent (tuning split 83.8% -> 94.8%, holdout 83.3% -> 97.6%, no agent instruction changes), an independent report simulation (83.75%) and a customer-path child build on a second domain (`samples.bakehouse`, verdict passed). Gaps for build 2: [build-1 observations](docs/build-1-observations.md) and the proposed [build-2 requests](docs/plans/build-2/REQUESTS.md). Build-0 history: [build-0 observations](docs/build-0-observations.md), [build-1 requests](docs/plans/build-1/REQUESTS.md).
+Release history: [CHANGELOG.md](CHANGELOG.md). The TPC-H example below is a complete run on `samples.tpch`: metric-view-first tuning of its Genie Agent took the tuning split from 83.8% to 94.8% and the holdout from 83.3% to 97.6%, with no agent instruction changes.
 
 ## Quickstart
 
@@ -46,8 +46,7 @@ Console scripts installed with the wheel: `gos-check-config`, `gos-validate-mv`,
 | `templates/` | `ontology-metric-views` (DAB 1), `ontology-genie-agents` (DAB 2), `run` (run kit) |
 | `notebooks/` | `init_ontology_project` init and scaffold notebook |
 | `examples/tpch/` | build-0 dogfood project on `samples.tpch` |
-| `docs/` | design, research, plans, sessions, reviews, diagrams, pitch |
-| `Genie Code Start Session - DO NOT EDIT.ipynb` | Genie Code start-session notebook for this project (do not edit) |
+| `docs/` | quickstart, usage, design, research, diagrams, pitch |
 
 Package layout and module contracts: [docs/design/sdk-layout.md](docs/design/sdk-layout.md). Packaging: [pyproject.toml](pyproject.toml).
 
@@ -77,7 +76,7 @@ Package layout and module contracts: [docs/design/sdk-layout.md](docs/design/sdk
 | [ontology-agent-curation](skills/ontology-agent-curation/SKILL.md) | `.geniespace.json` agents, sample questions, example SQL |
 | [ontology-tuning](skills/ontology-tuning/SKILL.md) | benchmark, metric-view-first tuning plan |
 
-Build sessions load the skills as Genie Code user skills of the build job's run-as identity: `wtw-agentic-de install-skills --job-id <build job>` copies them from the installed wheel (which ships them as `_skills/`) to `/Users/<run-as>/.assistant/skills/<name>/` with an `SDK_VERSION` marker, and `wtw-agentic-de build` refuses to start when they are missing or at another version. Genie Code sessions do not load Unity Catalog skills (friction item 16; [build-1 observations](docs/build-1-observations.md) rows 22 and 37); the Unity Catalog copies (`notebooks/publish_skills`, [docs/skills/README.md](docs/skills/README.md)) are for other agents. Overlap with platform skills and precedence: [skills/README.md](skills/README.md).
+Build sessions load the skills as Genie Code user skills of the build job's run-as identity: `wtw-agentic-de install-skills --job-id <build job>` copies them from the installed wheel (which ships them as `_skills/`) to `/Users/<run-as>/.assistant/skills/<name>/` with an `SDK_VERSION` marker, and `wtw-agentic-de build` refuses to start when they are missing or at another version. Genie Code sessions do not load Unity Catalog skills; the Unity Catalog copies (`notebooks/publish_skills`, [docs/skills/README.md](docs/skills/README.md)) are for other agents. Overlap with platform skills and precedence: [skills/README.md](skills/README.md).
 
 ## Templates
 
@@ -92,20 +91,20 @@ Build sessions load the skills as Genie Code user skills of the build job's run-
 
 ## TPC-H example
 
-[examples/tpch](examples/tpch/README.md) was scaffolded by the SDK, filled by build-0 waves 0-4 to 0-9 and refreshed by build 1 (wheel-installed registration, draft UC Pages, exhaustive tuning, report simulation):
+[examples/tpch](examples/tpch/README.md) was scaffolded by the SDK and filled by a build on `samples.tpch` (wheel-installed registration, draft UC Pages, exhaustive tuning, report simulation):
 
 | Output | Result |
 |---|---|
 | [Domain/subdomain proposal](examples/tpch/docs/research/05_domain_subdomain_proposal.md) | `tpch_supply_chain`: sales, fulfillment, procurement; 23 glossary terms |
 | [Data model summary](examples/tpch/docs/data_profiles/data_model_summary.md) | 8 table profiles, 10 verified many-to-one joins |
 | [Registration results](examples/tpch/docs/registration/registration_results.md) | 7 metric views registered, smoke and cardinality pass |
-| [Pages registration](examples/tpch/docs/pages/pages_registration.md) | 23 glossary terms as DRAFT pages in a development domain (build 1) |
+| [Pages registration](examples/tpch/docs/pages/pages_registration.md) | 23 glossary terms as DRAFT pages in a development domain |
 | [Agent validation](examples/tpch/docs/deployment/agent_validation.md) | 1 Genie Agent, 3/3 probes succeeded |
-| [Benchmark results](examples/tpch/docs/tuning/benchmark_results.md) | build 0: 15 questions, 93.3% baseline accuracy |
-| [Tuning summary](examples/tpch/docs/tuning/tuning_summary.md) | build 1: tuning split 83.8% -> 94.8%, holdout 83.3% -> 97.6%, converged after 5 iterations, MV-first |
-| [Report simulation](examples/tpch/docs/evaluation/report_simulation_results.md) | build 1: 4 personas, 40 turns, 83.75% |
+| [Benchmark results](examples/tpch/docs/tuning/benchmark_results.md) | first benchmark: 15 questions, 93.3% baseline accuracy |
+| [Tuning summary](examples/tpch/docs/tuning/tuning_summary.md) | tuning split 83.8% -> 94.8%, holdout 83.3% -> 97.6%, converged after 5 iterations, MV-first |
+| [Report simulation](examples/tpch/docs/evaluation/report_simulation_results.md) | 4 personas, 40 turns, 83.75% |
 
-The older hand-written examples (`examples/dab1_metric_views/`, `examples/dab2_genie_agents/`, `examples/metric_views/`, `examples/agents/`) are kept as history; the templates replace them.
+The hand-written examples (`examples/dab1_metric_views/`, `examples/dab2_genie_agents/`, `examples/metric_views/`, `examples/agents/`) show the two bundles by hand; the templates replace them.
 
 ## Documents
 
@@ -151,47 +150,10 @@ The older hand-written examples (`examples/dab1_metric_views/`, `examples/dab2_g
 | [04 — forEach Registration Flow](docs/diagrams/mermaid/04_foreach_registration_flow.md) | Metric view forEach task detail |
 | [05 — CI/CD Promotion Path](docs/diagrams/mermaid/05_cicd_promotion_path.md) | Dev → Tst → UAT → Prd promotion |
 
-## Plans
+## Design reference
 
-Build-0 built the SDK, then dogfooded it on `samples.tpch` (`examples/tpch/`). See the [build-0 plan index](docs/plans/INDEX.md) for the wave map, contracts and dependency graph. Waves 0-0 to 0-10 passed their gates; wave 0-10 is this documentation pass. Wave 0-7 failed its gate at first, because the UC Pages session (13) was blocked on the missing Discover domain, and passed after the owner deferred publishing to build 1 (see [build-1 request R3 item 3](docs/plans/build-1/REQUESTS.md#r3-fix-the-run-kit)).
-
-| Wave | Sessions | Delivers |
-|---|---|---|
-| 0-0 | [01](docs/plans/build-0/01_sdk_foundation.md) | Package skeleton, input contract (`config.py`), pytest scaffold |
-| 0-1 | [02](docs/plans/build-0/02_mv_yaml_library.md), [03](docs/plans/build-0/03_geniespace_builder.md), [04](docs/plans/build-0/04_pages_and_benchmark.md), [05a](docs/plans/build-0/05a_discovery_skills.md), [05b](docs/plans/build-0/05b_synthesis_skills.md) | MV YAML library, Genie Agent builder, Pages + benchmark helpers, six pipeline skills |
-| 0-2 | [06](docs/plans/build-0/06_mv_bundle_template.md), [07](docs/plans/build-0/07_agent_bundle_template.md), [08](docs/plans/build-0/08_run_kit.md) | Two bundle templates, pipeline-run kit |
-| 0-3 | [09](docs/plans/build-0/09_init_and_tpch_scaffold.md) | Init notebook + scaffold, TPC-H project |
-| 0-4 | [10a](docs/plans/build-0/10a_tpch_domain_research.md), [10b](docs/plans/build-0/10b_tpch_deep_eda.md) | TPC-H research, glossary, data profiles |
-| 0-5 | [11](docs/plans/build-0/11_tpch_mv_synthesis.md) | TPC-H metric view YAMLs |
-| 0-6 | [12](docs/plans/build-0/12_tpch_mv_registration.md) | Registered TPC-H metric views (dev) |
-| 0-7 | [13](docs/plans/build-0/13_tpch_uc_pages.md), [14](docs/plans/build-0/14_tpch_agent_curation.md) | UC Pages, Genie Agent config |
-| 0-8 | [15](docs/plans/build-0/15_tpch_agent_deployment.md) | Deployed TPC-H Genie Agent (dev) |
-| 0-9 | [16](docs/plans/build-0/16_tpch_tuning.md) | Benchmark + MV-first tuning |
-| 0-10 | [17](docs/plans/build-0/17_build0_docs.md) | Docs and build-0 observations |
-
-Manifest: [docs/plans/waves.json](docs/plans/waves.json). The original pipeline-run plans (Waves 0-8 of the L100 design) are kept as reference in [docs/design/l300-pipeline/](docs/design/l300-pipeline/README.md); the run kit was built from them.
-
-| Next | Document |
-|---|---|
-| Build-0 wrap-up (verdict, owner decisions, open items) | [docs/sessions/2026-11-25_build-0-wrap-up.md](docs/sessions/2026-11-25_build-0-wrap-up.md) |
-| Build-0 code review | [docs/reviews/2026-11-25_build-0-sdk-review.md](docs/reviews/2026-11-25_build-0-sdk-review.md) |
-| Build-1 requests (R1-R9, owner-accepted) | [docs/plans/build-1/REQUESTS.md](docs/plans/build-1/REQUESTS.md) |
-| Build-0 observations (skill gaps, template fixes) | [docs/build-0-observations.md](docs/build-0-observations.md) |
-| Build-1 plan index (waves 1-0 to 1-17) | [docs/plans/build-1/INDEX.md](docs/plans/build-1/INDEX.md) |
-| Build-1 observations (skill gaps, template fixes, platform limits) | [docs/build-1-observations.md](docs/build-1-observations.md) |
-| Customer-path run report | [docs/customer-path/run_report.md](docs/customer-path/run_report.md) |
-| Build-2 requests (B1-B11, proposed) | [docs/plans/build-2/REQUESTS.md](docs/plans/build-2/REQUESTS.md) |
-
-## Project Memory
-
-[PROJECT_MEMORY.md](PROJECT_MEMORY.md): status, decisions, conventions and open items. Read it before any session.
-
-## Sessions
-
-Session summaries (one per build session, with run and resource ids) are indexed in [docs/sessions/INDEX.md](docs/sessions/INDEX.md), newest first.
+The original pipeline-run plans (Waves 0-8 of the L100 design) are in [docs/design/l300-pipeline/](docs/design/l300-pipeline/README.md); the run kit was built from them. The data engineering run kit: [docs/design/data-engineering-run-kit.md](docs/design/data-engineering-run-kit.md). `project.yaml`: [docs/design/project-yaml.md](docs/design/project-yaml.md).
 
 ## Cross-References
 
-* **[genie-build-waves](../genie-build-waves/README.md)**: the orchestration engine this SDK uses
-* **developer-user-isolation-in-uc** (sibling folder in this repository): UC naming convention and zero-hardcoding rule
-* **[sdlc-best-practices](../sdlc-best-practices/README.md)**: bundle deployment patterns and CI/CD
+* **[genie-build-waves](../genie-build-waves/README.md)**: the orchestration engine this SDK uses; the wheel ships it

@@ -3,7 +3,7 @@
 Wave 5.5 of the pipeline turns the glossary term files written by the domain
 research session (``docs/semantics/<term>.md``) into UC knowledge pages.
 
-Glossary term file contract (``docs/plans/INDEX.md``)::
+Glossary term file contract (``docs/design/sdk-layout.md``)::
 
     ---
     term: Net Revenue

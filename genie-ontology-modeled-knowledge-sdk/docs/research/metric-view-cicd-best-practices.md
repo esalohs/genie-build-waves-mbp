@@ -1,6 +1,6 @@
 # Metric View CI/CD Best Practices
 
-Matthew Giglia | Databricks Field Engineering
+Databricks Field Engineering
 Version: 1.0 | Date: 2026-11-24
 
 ## Summary

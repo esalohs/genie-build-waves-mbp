@@ -13,7 +13,7 @@ from genie_ontology_modeled_knowledge_sdk import __version__, cli, skills_instal
 
 SDK_ROOT = Path(__file__).resolve().parents[1]
 SKILLS = SDK_ROOT / "skills"
-USER = "ethan.lee@databricks.com"
+USER = "jane.doe@example.com"
 HOME = f"/Users/{USER}/.assistant/skills"
 
 

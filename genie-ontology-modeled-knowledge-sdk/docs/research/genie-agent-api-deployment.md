@@ -1,6 +1,6 @@
 # Genie Agent API & DAB Deployment
 
-Matthew Giglia | Databricks Field Engineering
+Databricks Field Engineering
 Version: 1.0 | Date: 2026-11-24
 
 ## Summary

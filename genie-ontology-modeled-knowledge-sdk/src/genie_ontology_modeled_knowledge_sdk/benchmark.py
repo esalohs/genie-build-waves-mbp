@@ -1,6 +1,6 @@
 """Genie Agent benchmark: question sets, coverage, splits, evaluation and scoring.
 
-Used by the exhaustive tuning protocol (``docs/plans/build-1/INDEX.md``,
+Used by the exhaustive tuning protocol (``docs/design/tuning-protocol.md``,
 ``skills/ontology-tuning``): 100-498 questions per agent covering every metric
 view, a deterministic holdout split, Genie benchmark evaluation runs, an
 accuracy history per tuning iteration and the asymptote stop rule. Questions
@@ -219,7 +219,7 @@ ACCURACY_GATE = 0.70
 REL_TOL = 1e-4
 ABS_TOL = 1e-6
 
-#: Exhaustive tuning protocol constants (docs/plans/build-1/INDEX.md).
+#: Exhaustive tuning protocol constants (docs/design/tuning-protocol.md).
 MIN_QUESTIONS = 100
 MAX_QUESTIONS = 498
 MIN_PER_VIEW = 12

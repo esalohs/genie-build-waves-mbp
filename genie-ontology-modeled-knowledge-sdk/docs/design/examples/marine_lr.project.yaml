@@ -25,7 +25,7 @@ project:
   owners:
     business: [marine-business-owners]      # TODO: client group
     data: [marine-data-owners]              # TODO: client group
-    engineering: [ethan.lee@databricks.com]
+    engineering: [jane.doe@example.com]
 
 toolkit:
   sdk_version: 0.1.4                        # next release (session SDK pin, skills folder)
@@ -101,7 +101,7 @@ ontology:
     holdout_share: 0.2
 
 gates:                                      # optional; reviewers are named in each round's README
-  design: {reviewers: [marine-data-owners, ethan.lee@databricks.com], max_rounds: 3}
+  design: {reviewers: [marine-data-owners, jane.doe@example.com], max_rounds: 3}
   data: {reviewers: [marine-data-owners]}
   acceptance: {reviewers: [marine-business-owners]}
 
@@ -112,16 +112,16 @@ build:
 
 environments:
   dev:
-    workspace_host: https://adb-7405610132179364.4.azuredatabricks.net
+    workspace_host: https://adb-1234567890123456.7.azuredatabricks.net
     bundle_target: dev
     warehouse_id: 5515d771ccfdc65c
     # The pipeline writes transform (cleaned, matched, quarantine) and published (final tables);
     # metric views go to published. The first marine build put them in transform.
-    # Dev bundle prefix: dev_ethan_lee_transform, dev_ethan_lee_published.
+    # Dev bundle prefix: dev_jane_doe_transform, dev_jane_doe_published.
     destination: {catalog: crb_we_marine_uat, transform_schema: transform, published_schema: published}
-    sdk: {catalog: crb_we_genie_build_waves_uat, schema: dev_ethan_lee_ontology_sdk}
-    readers: [ethan.lee@databricks.com]
-    curators: [ethan.lee@databricks.com]
+    sdk: {catalog: crb_we_genie_build_waves_uat, schema: dev_jane_doe_ontology_sdk}
+    readers: [jane.doe@example.com]
+    curators: [jane.doe@example.com]
     pages_domain: domains/149e004d-c6b2-4843-908f-f2dd4de14f31
     controls_root: /Volumes/crb_we_marine_uat/controls/reconciliation   # TODO: real volume
   # prd: optional, only if your CI/CD generates its overrides from this file (builds run in dev only)

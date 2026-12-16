@@ -1,13 +1,13 @@
 """Scaffold a Genie Ontology run project from the SDK templates.
 
-Public API (cross-session contract, see ``docs/plans/INDEX.md``):
+Public API (cross-session contract, see ``docs/design/sdk-layout.md``):
 
 * ``scaffold_project(cfg, target_dir, sdk_root, *, force=False, branch=None, vendor=False) -> ScaffoldReport``
 * ``vendored_modules(sdk_root) -> tuple[str, ...]`` - import closure vendored with ``vendor=True``
 * ``ScaffoldReport`` - what was written, left unchanged, skipped or overwritten
 * CLI: ``python -m genie_ontology_modeled_knowledge_sdk.scaffold --config sdk_config.json --target <dir>``
 
-What it creates (``docs/plans/INDEX.md`` "Run project layout")::
+What it creates (``docs/design/sdk-layout.md`` "Run project layout")::
 
     <project>/
     ├── sdk_config.json

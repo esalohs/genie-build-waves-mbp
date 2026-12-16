@@ -170,7 +170,7 @@ Decided 2026-12-14: one command, `wtw-agentic-de`, with subcommands (`wtw-agenti
 
 ## Questions
 
-Decided 2026-12-15 by the project owner (Ethan Lee):
+Decided 2026-12-15 by the project owner:
 
 1. **Interactive answering: yes.** `wtw-agentic-de review` gets an interactive mode: terminal prompts for each open question that write the answers into `questions.yaml`, then run the same completeness check `continue` runs. The engineer still commits and pushes. (Not built yet.)
 2. **Quarantine tables: stay in `transform` with a `_quarantine` suffix.** No third schema to create and grant; the semantic layer never reads them.

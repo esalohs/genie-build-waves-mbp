@@ -1,13 +1,21 @@
-# mbp
-Matt's Best Practices for Working with Databricks
+# wtw-agentic-de
 
-| Folder | Topic |
+Agentic data engineering on Databricks: from source systems in Unity Catalog to reconciled, published tables, a semantic layer of metric views, UC Pages and curated Genie Agents. Genie Code sessions do the work in waves, and the engineer reviews the design, the data and the result at three gates.
+
+A data engineer drives a project from a laptop with one command, `wtw-agentic-de`, and one file, `project.yaml`:
+
+```bash
+pip install <wheel>            # the SDK, with the build bundle inside
+wtw-agentic-de init            # writes the project.yaml template; run again once it is filled in
+wtw-agentic-de deploy          # the project's own build instance
+wtw-agentic-de build -f        # start the build and follow it; answer each gate, then `continue`
+```
+
+Start with the [data engineer quickstart](genie-ontology-modeled-knowledge-sdk/docs/quickstart-data-engineer.md).
+
+| Folder | Contents |
 |---|---|
-| [workspace-architecture](workspace-architecture/docs/document.md) | Enterprise workspace architecture and governance reference: environments, Unity Catalog, storage, identity, networking, compute, CI/CD overview, DR |
-| [developer-user-isolation-in-uc](developer-user-isolation-in-uc/docs/uc-naming-convention-reference.md) | Unity Catalog naming convention per environment, developer schema isolation, zero-hardcoding rule, grants |
-| [sdlc-best-practices](sdlc-best-practices/README.md) | SDLC deep dive with Declarative Automation Bundles and GitHub Actions, including a complete example bundle and a bundle vs Terraform vs REST API comparison |
-| [genie-build-waves](genie-build-waves) | Bundle for orchestrating parallel build waves |
-| [unity-gateway](unity-gateway/README.md) | Registering and governing external MCP servers in Unity Gateway: auth options, permissions, invocation, pitfalls. Includes a Robinhood MCP example (proxy app for providers that only accept a loopback OAuth redirect) |
-| [genie-ontology-modeled-knowledge-sdk](genie-ontology-modeled-knowledge-sdk/README.md) | SDK for automating Genie Ontology standup: metric view synthesis and registration, Genie Agent curation, UC Pages and tuning, run with genie-build-waves and Declarative Automation Bundles |
+| [genie-ontology-modeled-knowledge-sdk](genie-ontology-modeled-knowledge-sdk/README.md) | The SDK and the `wtw-agentic-de` CLI: onboarding, project scaffold and run kit, metric view and Genie Agent libraries, skills, benchmark and tuning. Released as a wheel; version in its `pyproject.toml`, history in its `CHANGELOG.md` |
+| [genie-build-waves](genie-build-waves/README.md) | The build orchestration bundle: a Lakeflow job that runs Genie Code sessions in waves, with gates, integration and repair. The SDK wheel ships it (`VERSION.txt`), and `deploy` installs one instance per project |
 
-Suggested reading order: workspace architecture, then UC naming, then SDLC best practices.
+License: [MIT](LICENSE).

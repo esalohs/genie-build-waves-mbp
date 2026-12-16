@@ -66,7 +66,6 @@ The 0.1.0 wheel was published in wave 1-2b and not rebuilt afterwards; 0.1.1 is 
 * Library and template fixes from build-1 waves 1-0 and 1-1 (CI, lint/type config, `databricks-sdk>=0.45.0` floor, SDK bundle, geniespace split and render, domain-scoped pages, required `consumer_group`, `targets.resolve_target`, benchmark library).
 * Skills (not in the wheel): the six `skills/ontology-*` reconciled with the platform skills and limited to SDK runs, verified metric view patterns ([platform-pattern-checks](docs/research/platform-pattern-checks.md)), the exhaustive tuning protocol in `ontology-tuning`, a `skills/README.md` index (wave 1-2), and Unity Catalog publishing with a workspace-folder fallback (wave 1-3).
 * Run kit and setup (not in the 0.1.0 wheel): `templates/run` fixed and given a `branch` (wave 1-4); guided setup notebooks (wave 1-4), whose `setup_project` module first shipped in 0.1.1.
-* Build-1 results and open items: [build-1 observations](docs/build-1-observations.md).
 
 ## 0.0.1 (build 0)
 

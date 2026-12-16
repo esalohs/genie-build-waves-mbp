@@ -1,6 +1,6 @@
 """Tests for instance_guard.py and scripts/deploy_instance.py (pure parts).
 
-Scenarios come from the 2026-10-26 incident (docs/plans/2026-10-26_instance-state-isolation.md).
+Scenarios come from a 2026-10-26 incident: two instances sharing one bundle state.
 """
 
 import importlib.util
@@ -12,7 +12,7 @@ U = "/Workspace/Users/me@example.com"
 DEFAULT_ROOT = f"{U}/.bundle/genie-build-waves/dev"
 SMOKE_ROOT = f"{U}/.bundle/genie-build-waves-smoke/dev"
 PROJ_A_MANIFEST = f"{U}/projectA/docs/plans/waves.json"
-SMOKE_MANIFEST = f"{U}/mbp/genie-build-waves/.scratch/smoke-waves.json"
+SMOKE_MANIFEST = f"{U}/wtw-agentic-de/genie-build-waves/.scratch/smoke-waves.json"
 IDS = {"build_waves": "1079", "build_waves_smoke": "557", "setup_build_waves": "818"}
 
 

@@ -33,7 +33,7 @@ def _sheet(path: Path, answers: dict[str, str]) -> None:
     ]}))
 
 
-def _decision(round_: int, included: list[str], by="ethan.lee@databricks.com", on="2026-12-16") -> dict:
+def _decision(round_: int, included: list[str], by="jane.doe@example.com", on="2026-12-16") -> dict:
     return {"id": "cross_system_joins", "question": "Which cross-system joins should the design use?",
             "answer": included, "answered_by": by, "answered_on": on,
             "source": {"kind": "review", "gate": "design", "round": round_,
@@ -69,9 +69,9 @@ def test_included_confirmed_excluded_rejected_rest_untouched(project):
     rev = {j["id"]: j.get("review") for j in out["joins"]}
     assert {k for k, v in rev.items() if v and v["decision"] == "confirmed"} == {PARTY, POLICY, BROKER, FX}
     assert rev[GLOBAL]["decision"] == "rejected" and rev[WITHIN] is None
-    assert rev[PARTY] == {"decision": "confirmed", "decision_id": "cross_system_joins", "answered_by": "ethan.lee@databricks.com",
+    assert rev[PARTY] == {"decision": "confirmed", "decision_id": "cross_system_joins", "answered_by": "jane.doe@example.com",
                           "answered_on": "2026-12-16", "round": 1, "file": SHEET1}
-    assert summary == {"answered_by": "ethan.lee@databricks.com", "answered_on": "2026-12-16", "round": 1, "file": SHEET1,
+    assert summary == {"answered_by": "jane.doe@example.com", "answered_on": "2026-12-16", "round": 1, "file": SHEET1,
                        "confirmed": 4, "rejected": 1, "unknown": [], "notes": []}
     assert erd.edge_kind(next(j for j in out["joins"] if j["id"] == GLOBAL), erd.WEAK_ORPHAN_RATE) == "rejected"
 
@@ -143,7 +143,7 @@ def test_html_shows_review_and_joins_files_are_unchanged(project):
     res = erd.write([joins], project / "docs/erd", decisions=project / "reviews/decisions.yaml")  # root: ledger's grandparent
     assert joins.read_bytes() == raw
     page = Path(res["html"]).read_text()
-    assert ("Gate 1 review round 1: 4 joins confirmed, 1 rejected by ethan.lee@databricks.com on 2026-12-16 "
+    assert ("Gate 1 review round 1: 4 joins confirmed, 1 rejected by jane.doe@example.com on 2026-12-16 "
             "(reviews/decisions.yaml).") in page
     classes = {i: c for c, i in re.findall(r'class="(edge join [^"]+)" data-edge="([^"]+)"', page)}
     assert "r-confirmed" in classes[PARTY] and "r-rejected" in classes[GLOBAL] and "r-none" in classes[WITHIN]
@@ -159,10 +159,10 @@ def test_hover_and_panel_text(project):
     fn = re.search(r"function rv\(r\)\{.*?\n", page).group(0)
     out = subprocess.run(["node", "-e", fn + """
       console.log(rv(null));
-      console.log(rv({decision:'confirmed',answered_by:'ethan.lee@databricks.com',answered_on:'2026-12-16',round:1}));
+      console.log(rv({decision:'confirmed',answered_by:'jane.doe@example.com',answered_on:'2026-12-16',round:1}));
       console.log(rv({decision:'rejected',decision_id:'cross_system_joins'}));"""],
                          capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL).stdout.splitlines()
-    assert out == ["not reviewed", "confirmed by ethan.lee@databricks.com on 2026-12-16 (round 1)",
+    assert out == ["not reviewed", "confirmed by jane.doe@example.com on 2026-12-16 (round 1)",
                    "rejected (cross_system_joins)"]
     assert "if(j.review)tip.appendChild(el('div','Gate 1: '+rv(j.review),'tm'))" in page
 

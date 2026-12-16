@@ -12,12 +12,12 @@ decisions:
     question: Is pas_policy.gross_premium the deposit premium or the final adjusted premium?
     answer: final_adjusted
     source: {kind: review, gate: design, round: 1, file: reviews/gate1-design/round-1/questions.yaml}
-    answered_by: ethan.lee@databricks.com
+    answered_by: jane.doe@example.com
     answered_on: "2027-01-06"
     affects: [crb_we_di_uat.raw.pas_policy.gross_premium, earned premium]
   - id: source_table_scope
     question: Which tables should the build use?
     answer: [crb_we_di_uat.raw.pas_policy, crb_we_di_uat.published.loss_claims_financial_detail]
     source: {kind: review, gate: design, round: 1, file: reviews/gate1-design/round-1/questions.yaml}
-    answered_by: ethan.lee@databricks.com
+    answered_by: jane.doe@example.com
     answered_on: "2027-01-06"

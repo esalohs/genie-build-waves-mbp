@@ -7,7 +7,7 @@ resources, and in development mode the schema name gets a per-user prefix
 a small JSON file that the agents render step consumes
 (``geniespace render --params <resolved_target.json>``).
 
-Public API (cross-session contract, see ``docs/plans/build-1/INDEX.md``):
+Public API (cross-session contract, see ``docs/design/sdk-layout.md``):
 
 * ``resolve_target(bundle_dir, target="dev", *, runner=None, ...) -> dict``
 * ``target_from_summary(summary, *, schema_key="ontology_schema") -> dict``
